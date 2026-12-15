@@ -1201,8 +1201,29 @@ function abrirModalAgendamento(agendamento = null, horaSugerida = null, dataSuge
     </div>
     <div class="linha-campos">
       <div class="campo">
-        <label>Procedimento</label>
-        <input type="text" name="procedimento" value="${escapeHtml(agendamento?.procedimento || '')}" placeholder="Ex.: Avaliação" />
+        <label for="procedimento-agendamento">Procedimento</label>
+        <input
+          type="text"
+          id="procedimento-agendamento"
+          name="procedimento"
+          list="procedimentos-padrao"
+          value="${escapeHtml(agendamento?.procedimento || '')}"
+          placeholder="Selecione ou digite"
+        />
+        <datalist id="procedimentos-padrao">
+          <option value="Restauração"></option>
+          <option value="Canal"></option>
+          <option value="Raspagem"></option>
+          <option value="Profilaxia com flúor"></option>
+          <option value="Extração"></option>
+          <option value="Prótese total"></option>
+          <option value="Prótese parcial removível acrílica"></option>
+          <option value="Prótese parcial removível com grampo"></option>
+          <option value="Prótese parcial removível flexível"></option>
+          <option value="Coroa cerâmica"></option>
+          <option value="Coroa Artglass"></option>
+          <option value="Restauração com pino"></option>
+        </datalist>
       </div>
       <div class="campo">
         <label>Valor (R$)</label>
