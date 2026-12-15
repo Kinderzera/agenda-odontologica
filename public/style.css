@@ -1476,3 +1476,213 @@ textarea:focus-visible {
   .consulta-agenda--compacta { margin-inline: 10px; width: calc(100% - 20px); }
   .consulta-agenda--compacta .consulta-agenda__info { flex-basis: 75px; }
 }
+/* Tipografia e superfícies */
+:root {
+  --fonte: 'DM Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --bg: #f6f7f3;
+  --texto: #1b2c27;
+  --texto-suave: #405b52;
+  --texto-fraco: #50675e;
+  --borda: #dce5da;
+  --borda-forte: #b9c9be;
+  --sombra-suave: 0 3px 12px #203a2b0a;
+}
+body { font-size: 15px; }
+.login { background: #f5f7f0; }
+.login__titulo, .login__intro h1, .pagina-cabecalho h1 { letter-spacing: -.035em; font-weight: 750; }
+.login__intro h1 { font-size: clamp(32px, 4vw, 49px); margin-top: 20px; }
+.login__intro p { font-size: 16px; line-height: 1.5; }
+.login__subtitulo { font-size: 12px; letter-spacing: .07em; }
+.login__form .campo label { font-size: 15px; }
+.login__form .campo input { font-size: 16px; }
+.btn-entrar { min-height: 50px; font-size: 16px; }
+.login__rodape { font-size: 13px; }
+.login__credito { font-size: 12px; opacity: 1; }
+.btn { font-size: 14px; }
+.btn--primary, .btn-entrar { background: #235c48; }
+.pagina-cabecalho { align-items: end; }
+.pagina-cabecalho h1 { font-size: clamp(31px, 3.3vw, 49px); }
+.pagina-cabecalho .pagina-cabecalho__data { margin-bottom: 6px; font-size: 14px; color: var(--texto-suave); font-weight: 550; }
+.pagina-cabecalho .btn { min-height: 44px; }
+.metrica { gap: 12px; padding: 16px; border-radius: 15px; }
+.metrica div span { font-size: 13px; font-weight: 600; }
+.metrica strong { font-size: 27px; font-weight: 750; }
+.agenda-painel { border-radius: 17px; }
+.agenda-periodo h2, .agenda-dia h2 { font-size: 18px; letter-spacing: -.018em; }
+.agenda-dia header p { font-size: 13px; }
+.agenda-modos button, .agenda-filtros select { font-size: 14px; }
+.agenda-coluna__dia { font-size: 14px; }
+.agenda-coluna__vazio, .agenda-coluna__bloqueio, .agenda-mes__rotulo { font-size: 12px; }
+.agenda-semana .agenda-coluna__dia { padding-block: 11px; }
+.consulta-agenda { padding: 9px 10px; gap: 7px 9px; border-radius: 10px; }
+.consulta-agenda time { font-size: 13px; font-variant-numeric: tabular-nums; }
+.consulta-agenda strong { font-size: 14px; font-weight: 700; }
+.consulta-agenda small { font-size: 12px; }
+.consulta-agenda .badge { font-size: 11px; }
+.agenda-vazia { font-size: 14px; }
+.agenda-dias {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 5px;
+  padding: 9px 16px 14px;
+}
+.agenda-dias button {
+  display: grid;
+  justify-items: center;
+  gap: 3px;
+  min-width: 0;
+  min-height: 56px;
+  padding: 7px 2px;
+  border: 1px solid transparent;
+  border-radius: 11px;
+  background: #f3f6f1;
+  color: var(--texto);
+  cursor: pointer;
+  font-size: 15px;
+  line-height: 1.16;
+}
+.agenda-dias button span { text-transform: capitalize; color: var(--texto-suave); font-size: 12px; }
+.agenda-dias button:hover { background: #e8f0e6; }
+.agenda-dias button[aria-current="date"] { border-color: #6b9785; }
+.agenda-dias button[aria-pressed="true"] { color: white; background: #235c48; border-color: #235c48; }
+.agenda-dias button[aria-pressed="true"] span { color: #e0ede4; }
+
+@media (min-width: 860px) {
+  .login { padding: 28px; }
+  .login__marca { min-height: min(740px, calc(100dvh - 56px)); border-radius: 26px; }
+  .sidebar { width: 230px; padding: 27px 14px 19px; background: #17392f; border-color: #17392f; }
+  .sidebar__brand { color: #fff; font-size: 16px; }
+  .sidebar__brand-nome small, .sidebar__usuario, .sidebar .btn-sair { color: #cfdfd5; }
+  .sidebar__usuario, .sidebar .btn-sair { border-color: #456357; }
+  .tabs__btn { color: #e2eee6; font-size: 14px; min-height: 45px; }
+  .tabs__btn:hover { color: white; background: #284d3f; }
+  .tabs__btn.is-active { color: white; background: #34604f; }
+  .sidebar .btn-sair:hover { background: #34604f; color: white; border-color: #779486; }
+  .app { padding-top: 36px; }
+}
+@media (max-width: 700px) {
+  .login__marca { flex: none; min-height: 151px; margin: 12px 12px 0; padding: 15px; border-radius: 18px; }
+  .login__marca-foto { inset: 0 0 0 auto; width: 56%; object-position: 50% 33%; }
+  .login__marca-sombra { background: linear-gradient(90deg, #12382f 38%, #12382f00 70%), linear-gradient(0deg, #12382f7f, #12382f00 60%); }
+  .login__titulo { font-size: clamp(26px, 7vw, 36px); }
+  .login__subtitulo { font-size: 10px; margin-bottom: 6px; }
+  .login__painel { padding: 24px max(20px, env(safe-area-inset-right)) calc(24px + env(safe-area-inset-bottom)); }
+  .login__intro { margin-bottom: 19px; }
+  .login__intro .logo-icone { display: none; }
+  .login__intro h1 { margin-top: 0; font-size: clamp(29px, 7.6vw, 40px); }
+  .login__intro p { font-size: 15px; }
+  .login__rodape { margin-top: 18px; }
+  .sidebar {
+    grid-template-columns: minmax(0, 1fr) auto;
+    padding: calc(8px + env(safe-area-inset-top)) max(14px, env(safe-area-inset-right)) 8px max(14px, env(safe-area-inset-left));
+  }
+  .sidebar__brand { font-size: 15px; }
+  .sidebar__brand .logo-icone { width: 34px; height: 34px; }
+  .sidebar .btn-sair { width: 44px; height: 44px; }
+  .tabs {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    display: flex;
+    justify-content: space-around;
+    gap: 2px;
+    background: #fff;
+    border-top: 1px solid var(--borda);
+    box-shadow: 0 -4px 20px #203a2b0c;
+    padding: 5px max(4px, env(safe-area-inset-right)) calc(5px + env(safe-area-inset-bottom)) max(4px, env(safe-area-inset-left));
+    overflow: visible;
+  }
+  .tabs__btn {
+    display: flex;
+    flex: 1 1 0;
+    flex-direction: column;
+    justify-content: center;
+    gap: 4px;
+    min-width: 0;
+    min-height: 48px;
+    padding: 4px 1px;
+    border-color: transparent;
+    font-size: clamp(9px, 2.8vw, 12px);
+    line-height: 1.05;
+  }
+  .tabs__icone svg { width: 20px; height: 20px; }
+  .app { padding: 17px clamp(11px, 3.8vw, 22px) calc(76px + env(safe-area-inset-bottom)); }
+  .painel-agenda { display: flex; flex-direction: column; }
+  .painel-agenda .pagina-cabecalho { gap: 13px; margin-bottom: 14px; }
+  .pagina-cabecalho .pagina-cabecalho__data { font-size: 13px; margin-bottom: 3px; }
+  .pagina-cabecalho h1 { font-size: clamp(28px, 7.45vw, 39px); }
+  .painel-agenda .pagina-cabecalho .btn { width: 100%; min-height: 46px; }
+  .metricas { order: 1; margin: 14px 0 0; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .metrica { padding: 11px 9px; gap: 8px; }
+  .metrica strong { font-size: 23px; }
+  .metrica div span { font-size: 12px; }
+  .agenda-layout { gap: 12px; }
+  .agenda-painel__topo { padding: 11px; display: grid; }
+  .agenda-periodo { gap: 4px; flex-wrap: nowrap; }
+  .agenda-periodo h2 { flex: 1; margin-inline: 3px; font-size: clamp(14px, 4vw, 17px); }
+  .agenda-setas { flex: none; flex-wrap: nowrap; }
+  .agenda-setas .btn { width: 39px; min-height: 44px; }
+  .agenda-periodo > .btn { min-height: 44px; padding-inline: 9px; }
+  .agenda-modos { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .agenda-modos button { min-height: 40px; }
+  .agenda-filtros { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); padding: 0 11px 9px; gap: 6px; }
+  .agenda-filtros svg { display: none; }
+  .agenda-filtros select { font-size: 16px; min-height: 44px; width: 100%; max-width: none; padding-inline: 6px; }
+  .agenda-dias { padding: 3px 11px 11px; gap: 3px; }
+  .agenda-dias button { min-height: 48px; }
+  .agenda-dias button span { font-size: 11px; }
+  .agenda-grade { min-height: 108px; }
+  .agenda-lista { padding: 9px; }
+  .consulta-agenda { min-height: 51px; }
+  .consulta-agenda time { font-size: 13px; }
+  .consulta-agenda strong { font-size: 15px; }
+  .consulta-agenda small { font-size: 13px; }
+  .agenda-semana { grid-template-columns: minmax(0, 1fr); min-width: 0; }
+  .agenda-semana .agenda-coluna { border-right: 0; border-bottom: 1px solid var(--borda); padding-bottom: 5px; }
+  .agenda-semana .agenda-coluna__dia { display: flex; align-items: center; padding: 4px 11px; min-height: 44px; border-bottom: 0; }
+  .agenda-coluna__dia strong { width: 30px; height: 30px; }
+  .agenda-mes .agenda-coluna__dia { min-height: 44px; }
+  .painel-agenda[data-modo-agenda="dia"] .agenda-layout { gap: 0; }
+  .painel-agenda[data-modo-agenda="dia"] .agenda-layout > :first-child { border-bottom: 0; border-radius: 17px 17px 0 0; }
+  .painel-agenda[data-modo-agenda="dia"] .agenda-dia { border-radius: 0 0 17px 17px; }
+  .painel-agenda[data-modo-agenda="dia"] .agenda-dia header { display: none; }
+  .painel-agenda[data-modo-agenda="dia"] .agenda-dia__acoes .btn--primary { display: none; }
+  .agenda-dia__acoes { padding: 9px 11px 11px; display: flex; flex-wrap: wrap; flex-direction: row; }
+  .agenda-dia__acoes .btn { min-height: 44px; }
+  .modal-fundo { background: #132b24b8; backdrop-filter: none; }
+  .modal {
+    max-width: none;
+    max-height: 94dvh;
+    padding: 16px 14px calc(15px + env(safe-area-inset-bottom));
+    animation: none;
+    overflow-wrap: anywhere;
+    overscroll-behavior: contain;
+  }
+  .modal__fechar { min-width: 44px; min-height: 44px; }
+  .modal .linha-campos { flex-wrap: wrap; gap: 0 10px; }
+  .modal .linha-campos .campo { flex: 1 1 140px; }
+  .modal input, .modal select, .modal textarea { min-height: 44px; font-size: 16px; }
+  .modal .btn, .cartao .btn, .lista-topo .btn { min-height: 44px; }
+  .modal .autocomplete__lista, .modal .date-picker {
+    position: static;
+    width: 100% !important;
+    margin-top: 5px;
+    transform: none;
+  }
+  .modal .autocomplete__lista { max-height: 170px; }
+  .modal .autocomplete__item { min-height: 44px; }
+  .cartao { flex-wrap: wrap; gap: 9px; }
+  .cartao__info, .cartao__perfil { overflow-wrap: anywhere; }
+  .lista-topo { flex-wrap: wrap; }
+  .lista-topo input { min-width: min(100%, 190px); font-size: 16px; }
+}
+
+@media (max-width: 700px) {
+  .sidebar { backdrop-filter: none; -webkit-backdrop-filter: none; }
+  body:has(.modal-fundo) { overflow: hidden; }
+}
+.agenda-dia .consulta-agenda strong, .agenda-dia .consulta-agenda small { white-space: normal; overflow-wrap: anywhere; }
+@media (max-width: 700px) {
+  .login__marca-sombra { background: linear-gradient(90deg, #12382f 44%, #12382f00 70%), linear-gradient(0deg, #12382f7f, #12382f00 60%); }
+}

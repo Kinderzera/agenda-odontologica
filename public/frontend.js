@@ -20,7 +20,7 @@ async function api(metodo, caminho, corpo) {
 
 const estado = {
   view: 'agenda',
-  modoAgenda: 'semana',
+  modoAgenda: window.matchMedia('(max-width: 700px)').matches ? 'dia' : 'semana',
   filtroStatus: '',
   data: new Date(),
   profissionais: [],
@@ -330,7 +330,7 @@ function diasDaAgenda(data, modo) {
 
 function tituloPeriodo(celulas) {
   if (estado.modoAgenda === 'mes') return nomeMesAno(estado.data);
-  if (estado.modoAgenda === 'dia') return formatarDataLonga(estado.data);
+  if (estado.modoAgenda === 'dia') return estado.data.toLocaleDateString('pt-BR', { day: 'numeric', month: 'long', year: 'numeric' });
   const inicio = celulas[0].data;
   const fim = celulas.at(-1).data;
   const curta = (data) => data.toLocaleDateString('pt-BR', { day: 'numeric', month: 'short' }).replace('.', '');
@@ -352,6 +352,20 @@ function novoAgendamento(data = estado.data) {
   abrirModalAgendamento(null, null, paraISO(data));
 }
 
+function criarFaixaDaSemana(data, hojeISO) {
+  const segunda = somarDias(data, -((data.getDay() + 6) % 7));
+  const selecionadoISO = paraISO(data);
+  const dias = Array.from({ length: 7 }, (_, i) => {
+    const dia = somarDias(segunda, i);
+    const iso = paraISO(dia);
+    const nome = dia.toLocaleDateString('pt-BR', { weekday: 'short' }).replace('.', '');
+    return `<button type="button" data-dia="${iso}" aria-label="${formatarDataLonga(dia)}"
+      aria-pressed="${iso === selecionadoISO}" ${iso === hojeISO ? 'aria-current="date"' : ''}>
+      <span>${nome}</span><strong>${dia.getDate()}</strong></button>`;
+  });
+  return `<div class="agenda-dias" role="group" aria-label="Dias da semana">${dias.join('')}</div>`;
+}
+
 async function renderAgenda() {
   const celulas = diasDaAgenda(estado.data, estado.modoAgenda);
   const periodo = tituloPeriodo(celulas);
@@ -362,10 +376,11 @@ async function renderAgenda() {
   const fim = intervalo[1] > dataISO ? intervalo[1] : dataISO;
   const painel = document.createElement('div');
   painel.className = 'painel-agenda';
+  painel.dataset.modoAgenda = estado.modoAgenda;
   painel.innerHTML = `
     <header class="pagina-cabecalho">
       <div><p class="pagina-cabecalho__data">${formatarDataLonga(new Date())}</p>
-      <h1>Agenda de consultas</h1><p>Gerencie horários e acompanhe os atendimentos da clínica.</p></div>
+      <h1>Agenda de consultas</h1></div>
       <button type="button" class="btn btn--primary" data-novo>${icone('plus')} Novo agendamento</button>
     </header>
     <section class="metricas" aria-label="Resumo do período">${ROTULOS_METRICAS.map(([simbolo, titulo]) => `
@@ -386,11 +401,12 @@ async function renderAgenda() {
           </div>
         </div>
         <div class="agenda-filtros">
-          <label>${icone('filter')} <select aria-label="Profissional" data-profissional><option value="">Todos os profissionais</option>
+          <label>${icone('filter')} <select aria-label="Profissional" data-profissional><option value="">Profissionais</option>
             ${estado.profissionais.map((p) => `<option value="${p.id}">${escapeHtml(p.nome)}</option>`).join('')}</select></label>
-          <select aria-label="Status" data-status><option value="">Todos os status</option>
+          <select aria-label="Status" data-status><option value="">Status: todos</option>
             ${Object.entries(STATUS_LABEL).map(([id, titulo]) => `<option value="${id}">${titulo}</option>`).join('')}</select>
         </div>
+        ${estado.modoAgenda === 'dia' ? criarFaixaDaSemana(estado.data, hojeISO) : ''}
         <div class="agenda-grade" aria-live="polite"><p class="agenda-mensagem">Carregando agenda…</p></div>
       </section>
       <section class="agenda-painel agenda-dia" aria-label="Consultas do dia">
@@ -420,6 +436,14 @@ async function renderAgenda() {
     };
   });
 
+  painel.querySelectorAll('[data-dia]').forEach((btn) => {
+    btn.onclick = () => {
+      estado.data = new Date(btn.dataset.dia + 'T12:00:00');
+      renderAgenda();
+      app.querySelector('.agenda-dias [aria-pressed=true]')?.focus();
+    };
+  });
+
   const chave = `inicio=${inicio}&fim=${fim}`;
   try {
     const [consultas, bloqueios] = await Promise.all([
@@ -444,7 +468,12 @@ async function renderAgenda() {
       if (!estado.profissionais.length) {
         grade.appendChild(criarVazio('Cadastre um profissional para começar a agendar.'));
       } else if (estado.modoAgenda === 'dia') {
-        preencherListaAgenda(grade, visiveis.filter((ag) => ag.data === dataISO));
+        const selecionadas = visiveis.filter((ag) => ag.data === dataISO);
+        if ([0, 6].includes(estado.data.getDay()) && !selecionadas.length) {
+          grade.appendChild(criarVazio('A clínica não atende aos sábados e domingos.'));
+        } else {
+          preencherListaAgenda(grade, selecionadas);
+        }
       } else {
         const calendario = document.createElement('div');
         calendario.className = estado.modoAgenda === 'mes' ? 'agenda-mes' : 'agenda-semana';
@@ -1173,7 +1202,7 @@ function abrirModalAgendamento(agendamento = null, horaSugerida = null, dataSuge
     <div class="linha-campos">
       <div class="campo">
         <label>Procedimento</label>
-        <input type="text" name="procedimento" value="${escapeHtml(agendamento?.procedimento || '')}" placeholder="Ex: Limpeza, Canal, Avaliação..." />
+        <input type="text" name="procedimento" value="${escapeHtml(agendamento?.procedimento || '')}" placeholder="Ex.: Avaliação" />
       </div>
       <div class="campo">
         <label>Valor (R$)</label>
