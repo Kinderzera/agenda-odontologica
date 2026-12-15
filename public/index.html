@@ -3,12 +3,12 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-  <meta name="theme-color" content="#060a10" />
+  <meta name="theme-color" content="#f4f7f5" />
   <title>Clínica Odontológica Jacupiranga</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css" />
+  <link rel="stylesheet" href="style.css?v=2" />
 </head>
 <body>
   <section id="tela-login" class="login">
@@ -16,21 +16,26 @@
       <img class="login__marca-foto" src="assets/dra-mayra.png" alt="Dra. Mayra Silva, Cirurgiã-Dentista, no consultório da Clínica Odontológica Jacupiranga" />
       <div class="login__marca-sombra"></div>
       <div class="login__marca-texto">
-        <h1 class="login__titulo">Agendamento de clientes</h1>
         <p class="login__subtitulo">Clínica Odontológica Jacupiranga</p>
+        <p class="login__titulo">Agenda<br />odontológica</p>
       </div>
     </div>
 
     <div class="login__painel">
       <form id="form-login" class="login__form">
+        <header class="login__intro">
+          <img class="logo-icone" src="assets/logo.png" alt="Clínica Odontológica Jacupiranga" />
+          <h1>Acesse sua agenda</h1>
+          <p>Entre com sua conta para gerenciar os atendimentos.</p>
+        </header>
         <div class="campo">
-          <label>USUÁRIO</label>
+          <label for="campo-usuario">Usuário</label>
           <div class="campo-icone">
-            <input type="text" name="usuario" autocomplete="username" required autofocus />
+            <input type="text" name="usuario" id="campo-usuario" autocomplete="username" required />
           </div>
         </div>
         <div class="campo">
-          <label>SENHA</label>
+          <label for="campo-senha">Senha</label>
           <div class="campo-icone">
             <input type="password" name="senha" autocomplete="current-password" required id="campo-senha" />
             <button type="button" class="botao-olho" id="btn-mostrar-senha" aria-label="Mostrar senha">
@@ -41,7 +46,7 @@
             </button>
           </div>
         </div>
-        <button type="submit" class="btn-entrar">ENTRAR →</button>
+        <button type="submit" class="btn-entrar">Entrar <span aria-hidden="true">→</span></button>
         <p class="login__rodape">Uso interno do consultório</p>
         <p class="login__credito">Desenvolvido por Guilherme Kinder</p>
       </form>
@@ -54,8 +59,8 @@
         <img class="logo-icone" src="assets/logo.png" alt="Logo da Clínica Odontológica Jacupiranga" />
         <span class="sidebar__brand-nome">Clínica Jacupiranga<small>Agenda odontológica</small></span>
       </div>
-      <nav class="tabs" id="tabs">
-        <button class="tabs__btn is-active" data-view="agenda">
+      <nav class="tabs" id="tabs" aria-label="Seções da agenda">
+        <button class="tabs__btn is-active" aria-current="page" data-view="agenda">
           <span class="tabs__icone"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4.5" width="18" height="17" rx="3"/><path d="M8 2.5v4M16 2.5v4M3 10h18"/><path d="M8.5 14.5h.01M12 14.5h.01M15.5 14.5h.01M8.5 18h.01M12 18h.01"/></svg></span>
           <span>Agenda</span>
         </button>
@@ -90,6 +95,6 @@
 
   <div id="modal-root"></div>
 
-  <script src="frontend.js" type="module"></script>
+  <script src="frontend.js?v=2" type="module"></script>
 </body>
 </html>

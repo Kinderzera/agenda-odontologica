@@ -20,6 +20,8 @@ async function api(metodo, caminho, corpo) {
 
 const estado = {
   view: 'agenda',
+  modoAgenda: 'semana',
+  filtroStatus: '',
   data: new Date(),
   profissionais: [],
   pacientes: [],
@@ -65,6 +67,16 @@ function avatarDoUsuario(nome) {
 }
 
 function mostrarLogin() {
+  estado.usuario = null;
+  estado.pacientes = [];
+  estado.profissionais = [];
+  estado.buscaPaciente = '';
+  estado.filtroProfissionalId = null;
+  estado.filtroStatus = '';
+  estado.view = 'agenda';
+  atualizarNavegacao();
+  fecharModal();
+  app.replaceChildren();
   appShell.hidden = true;
   telaLogin.hidden = false;
 }
@@ -85,13 +97,19 @@ formLogin.addEventListener('submit', async (e) => {
   e.preventDefault();
   const antigo = formLogin.querySelector('.mensagem-erro');
   if (antigo) antigo.remove();
+  const botao = formLogin.querySelector('[type=submit]');
+  if (botao.disabled) return;
+  botao.disabled = true;
   const dados = Object.fromEntries(new FormData(formLogin).entries());
   try {
     const usuario = await api('POST', '/api/login', dados);
     formLogin.reset();
     await mostrarApp(usuario);
   } catch (err) {
-    formLogin.prepend(elMensagemErro(err.message));
+    mostrarLogin();
+    formLogin.querySelector('.login__intro').after(elMensagemErro(err.message));
+  } finally {
+    botao.disabled = false;
   }
 });
 
@@ -126,33 +144,59 @@ const modalRoot = document.getElementById('modal-root');
 document.getElementById('tabs').addEventListener('click', (e) => {
   const btn = e.target.closest('.tabs__btn');
   if (!btn) return;
-  document.querySelectorAll('.tabs__btn').forEach((b) => b.classList.remove('is-active'));
-  btn.classList.add('is-active');
   estado.view = btn.dataset.view;
+  atualizarNavegacao();
   render();
 });
 
-async function carregarBase() {
-  estado.profissionais = await api('GET', '/api/profissionais');
-  estado.pacientes = await api('GET', '/api/pacientes');
+function atualizarNavegacao() {
+  for (const botao of document.querySelectorAll('.tabs__btn')) {
+    const ativa = botao.dataset.view === estado.view;
+    botao.classList.toggle('is-active', ativa);
+    if (ativa) botao.setAttribute('aria-current', 'page');
+    else botao.removeAttribute('aria-current');
+  }
 }
 
+async function carregarBase() {
+  [estado.profissionais, estado.pacientes] = await Promise.all([
+    api('GET', '/api/profissionais'), api('GET', '/api/pacientes'),
+  ]);
+}
+
+const telas = {
+  agenda: renderAgenda, pacientes: renderPacientes, profissionais: renderProfissionais,
+  fechamento: renderFechamento, usuarios: renderUsuarios,
+};
+
 async function render() {
-  if (estado.view === 'agenda') return renderAgenda();
-  if (estado.view === 'pacientes') return renderPacientes();
-  if (estado.view === 'profissionais') return renderProfissionais();
-  if (estado.view === 'fechamento') return renderFechamento();
-  if (estado.view === 'usuarios') return renderUsuarios();
+  const view = estado.view;
+  try {
+    await telas[view]();
+  } catch (err) {
+    if (view !== estado.view || !estado.usuario) return;
+    const botao = document.createElement('button');
+    botao.type = 'button';
+    botao.className = 'btn';
+    botao.textContent = 'Tentar novamente';
+    botao.onclick = render;
+    app.replaceChildren(elMensagemErro(err.message), botao);
+  }
 }
 
 // ---------- Modal genérico ----------
 
+let focoAntesDoModal;
+
 function fecharModal() {
-  modalRoot.innerHTML = '';
+  modalRoot.replaceChildren();
+  focoAntesDoModal?.focus();
+  focoAntesDoModal = null;
 }
 
 function abrirModal(tituloHtml, conteudoEl, opts = {}) {
-  modalRoot.innerHTML = '';
+  if (!modalRoot.firstElementChild) focoAntesDoModal = document.activeElement;
+  modalRoot.replaceChildren();
   const fundo = document.createElement('div');
   fundo.className = 'modal-fundo';
   fundo.addEventListener('click', (e) => {
@@ -169,6 +213,10 @@ function abrirModal(tituloHtml, conteudoEl, opts = {}) {
   tituloWrap.className = 'modal__titulo-wrap';
   const titulo = document.createElement('h2');
   titulo.className = 'modal__titulo';
+  titulo.id = 'titulo-modal';
+  modal.setAttribute('role', 'dialog');
+  modal.setAttribute('aria-modal', 'true');
+  modal.setAttribute('aria-labelledby', titulo.id);
   titulo.innerHTML = tituloHtml;
   tituloWrap.appendChild(titulo);
   if (opts.subtitulo) {
@@ -189,14 +237,34 @@ function abrirModal(tituloHtml, conteudoEl, opts = {}) {
 
   modal.appendChild(cabecalho);
   modal.appendChild(conteudoEl);
+  conteudoEl.querySelectorAll('.campo > label:not([for])').forEach((label, i) => {
+    const campo = label.parentElement.querySelector('input:not([type=hidden]), select, textarea');
+    if (!campo) return;
+    campo.id ||= 'campo-modal-' + i;
+    label.htmlFor = campo.id;
+  });
 
   fundo.appendChild(modal);
   modalRoot.appendChild(fundo);
+  modal.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') fecharModal();
+    if (e.key !== 'Tab') return;
+    const elementos = [...modal.querySelectorAll('button, input, select, textarea, a[href]')]
+      .filter((el) => !el.disabled && el.getClientRects().length);
+    const alvo = e.shiftKey ? elementos.at(-1) : elementos[0];
+    const limite = e.shiftKey ? elementos[0] : elementos.at(-1);
+    if (document.activeElement === limite && alvo) {
+      e.preventDefault();
+      alvo.focus();
+    }
+  });
+  fechar.focus();
 }
 
 function elMensagemErro(texto) {
   const div = document.createElement('div');
   div.className = 'mensagem-erro';
+  div.setAttribute('role', 'alert');
   div.textContent = texto;
   return div;
 }
@@ -227,156 +295,281 @@ function gerarCelulasMes(date) {
   return celulas;
 }
 
-async function renderAgenda() {
-  app.innerHTML = '';
+const MODOS_AGENDA = { semana: 'Semana', mes: 'Mês', dia: 'Dia' };
+const ROTULOS_METRICAS = [
+  ['calendar', 'Consultas', null],
+  ['check', 'Confirmadas', 'confirmado'],
+  ['clock', 'A confirmar', 'agendado'],
+  ['done', 'Concluídas', 'concluido'],
+];
+const ICONES = {
+  calendar: '<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4m8-4v4m-8 8h.01m4 0h.01m4 0h.01"/>',
+  check: '<circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/>',
+  clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  done: '<path d="m3 12 4 4L17 6m-6 10 2 2 8-8"/>',
+  left: '<path d="m15 6-6 6 6 6"/>',
+  right: '<path d="m9 6 6 6-6 6"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  filter: '<path d="M4 7h16M7 12h10m-7 5h4"/>',
+};
 
-  const nav = document.createElement('div');
-  nav.className = 'agenda__nav';
-  nav.innerHTML = `
-    <div class="agenda__data">${nomeMesAno(estado.data)}</div>
-    <div class="agenda__nav-btns">
-      <button class="btn" id="btn-anterior">‹ Mês anterior</button>
-      <button class="btn" id="btn-hoje">Hoje</button>
-      <button class="btn" id="btn-proximo">Próximo mês ›</button>
-      <button class="btn btn--primary" id="btn-novo-agendamento">+ Agendar</button>
-    </div>
-  `;
-  app.appendChild(nav);
-  nav.querySelector('#btn-anterior').onclick = () => {
-    estado.data = new Date(estado.data.getFullYear(), estado.data.getMonth() - 1, 1);
-    renderAgenda();
-  };
-  nav.querySelector('#btn-proximo').onclick = () => {
-    estado.data = new Date(estado.data.getFullYear(), estado.data.getMonth() + 1, 1);
-    renderAgenda();
-  };
-  nav.querySelector('#btn-hoje').onclick = () => {
-    estado.data = new Date();
-    renderAgenda();
-  };
-  nav.querySelector('#btn-novo-agendamento').onclick = () => abrirModalAgendamento(null, null, paraISO(new Date()));
+function icone(nome) {
+  return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONES[nome]}</svg>`;
+}
 
-  const filtro = document.createElement('div');
-  filtro.className = 'filtro-profissional';
-  const chipTodos = criarChipProfissional(null, 'Todos', '#9fb3c8');
-  filtro.appendChild(chipTodos);
-  for (const p of estado.profissionais) {
-    filtro.appendChild(criarChipProfissional(p.id, p.nome, p.cor));
+function somarDias(data, quantidade) {
+  return new Date(data.getFullYear(), data.getMonth(), data.getDate() + quantidade);
+}
+
+function diasDaAgenda(data, modo) {
+  if (modo === 'mes') return gerarCelulasMes(data);
+  if (modo === 'dia') return [{ data }];
+  const segunda = somarDias(data, -((data.getDay() + 6) % 7));
+  return Array.from({ length: 5 }, (_, i) => ({ data: somarDias(segunda, i) }));
+}
+
+function tituloPeriodo(celulas) {
+  if (estado.modoAgenda === 'mes') return nomeMesAno(estado.data);
+  if (estado.modoAgenda === 'dia') return formatarDataLonga(estado.data);
+  const inicio = celulas[0].data;
+  const fim = celulas.at(-1).data;
+  const curta = (data) => data.toLocaleDateString('pt-BR', { day: 'numeric', month: 'short' }).replace('.', '');
+  return `${inicio.getMonth() === fim.getMonth() ? inicio.getDate() : curta(inicio)} – ${curta(fim)} ${fim.getFullYear()}`;
+}
+
+function mudarPeriodo(direcao) {
+  const data = estado.data;
+  if (estado.modoAgenda === 'mes') {
+    estado.data = new Date(data.getFullYear(), data.getMonth() + direcao, 1);
+  } else {
+    estado.data = somarDias(data, direcao * (estado.modoAgenda === 'semana' ? 7 : 1));
   }
-  app.appendChild(filtro);
+  renderAgenda();
+}
 
-  if (estado.profissionais.length === 0) {
-    app.appendChild(criarVazio('Cadastre um profissional na aba "Profissionais" para começar a agendar.'));
+function novoAgendamento(data = estado.data) {
+  while ([0, 6].includes(data.getDay())) data = somarDias(data, 1);
+  abrirModalAgendamento(null, null, paraISO(data));
+}
+
+async function renderAgenda() {
+  const celulas = diasDaAgenda(estado.data, estado.modoAgenda);
+  const periodo = tituloPeriodo(celulas);
+  const hojeISO = paraISO(new Date());
+  const dataISO = paraISO(estado.data);
+  const intervalo = [paraISO(celulas[0].data), paraISO(celulas.at(-1).data)];
+  const inicio = intervalo[0] < dataISO ? intervalo[0] : dataISO;
+  const fim = intervalo[1] > dataISO ? intervalo[1] : dataISO;
+  const painel = document.createElement('div');
+  painel.className = 'painel-agenda';
+  painel.innerHTML = `
+    <header class="pagina-cabecalho">
+      <div><p class="pagina-cabecalho__data">${formatarDataLonga(new Date())}</p>
+      <h1>Agenda de consultas</h1><p>Gerencie horários e acompanhe os atendimentos da clínica.</p></div>
+      <button type="button" class="btn btn--primary" data-novo>${icone('plus')} Novo agendamento</button>
+    </header>
+    <section class="metricas" aria-label="Resumo do período">${ROTULOS_METRICAS.map(([simbolo, titulo]) => `
+      <div class="metrica"><span class="metrica__icone metrica__icone--${simbolo}">${icone(simbolo)}</span>
+        <div><span>${titulo}</span><strong>—</strong></div></div>`).join('')}</section>
+    <div class="agenda-layout">
+      <section class="agenda-painel" aria-label="Calendário">
+        <div class="agenda-painel__topo">
+          <div class="agenda-periodo">
+            <div class="agenda-setas">
+              <button type="button" class="btn" data-periodo="-1" aria-label="Período anterior">${icone('left')}</button>
+              <button type="button" class="btn" data-periodo="1" aria-label="Próximo período">${icone('right')}</button>
+            </div>
+            <h2>${periodo}</h2><button type="button" class="btn" data-hoje>Hoje</button>
+          </div>
+          <div class="agenda-modos" role="group" aria-label="Visualização">
+            ${Object.entries(MODOS_AGENDA).map(([modo, titulo]) => `<button type="button" data-modo="${modo}" aria-pressed="${estado.modoAgenda === modo}">${titulo}</button>`).join('')}
+          </div>
+        </div>
+        <div class="agenda-filtros">
+          <label>${icone('filter')} <select aria-label="Profissional" data-profissional><option value="">Todos os profissionais</option>
+            ${estado.profissionais.map((p) => `<option value="${p.id}">${escapeHtml(p.nome)}</option>`).join('')}</select></label>
+          <select aria-label="Status" data-status><option value="">Todos os status</option>
+            ${Object.entries(STATUS_LABEL).map(([id, titulo]) => `<option value="${id}">${titulo}</option>`).join('')}</select>
+        </div>
+        <div class="agenda-grade" aria-live="polite"><p class="agenda-mensagem">Carregando agenda…</p></div>
+      </section>
+      <section class="agenda-painel agenda-dia" aria-label="Consultas do dia">
+        <header><div><h2>Consultas do dia</h2><p>${formatarDataLonga(estado.data)}</p></div><span class="metrica__icone">${icone('calendar')}</span></header>
+        <div data-lista-dia><p class="agenda-mensagem">Carregando consultas…</p></div>
+      </section>
+    </div>`;
+  app.replaceChildren(painel);
+  const grade = painel.querySelector('.agenda-grade');
+  const listaDia = painel.querySelector('[data-lista-dia]');
+  const profissional = painel.querySelector('[data-profissional]');
+  const status = painel.querySelector('[data-status]');
+  profissional.value = estado.filtroProfissionalId ?? '';
+  status.value = estado.filtroStatus;
+  painel.querySelector('[data-novo]').disabled = !estado.profissionais.length;
+  painel.querySelector('[data-novo]').onclick = () => novoAgendamento();
+  painel.querySelector('[data-hoje]').onclick = () => { estado.data = new Date(); renderAgenda(); };
+  painel.querySelectorAll('[data-periodo]').forEach((btn) => { btn.onclick = () => mudarPeriodo(Number(btn.dataset.periodo)); });
+  painel.querySelectorAll('[data-modo]').forEach((btn) => {
+    btn.onclick = () => {
+      estado.modoAgenda = btn.dataset.modo;
+      if (estado.modoAgenda === 'semana' && [0, 6].includes(estado.data.getDay())) {
+        estado.data = somarDias(estado.data, -((estado.data.getDay() + 6) % 7) + 4);
+      }
+      renderAgenda();
+      app.querySelector(`[data-modo="${btn.dataset.modo}"]`)?.focus();
+    };
+  });
+
+  const chave = `inicio=${inicio}&fim=${fim}`;
+  try {
+    const [consultas, bloqueios] = await Promise.all([
+      api('GET', `/api/agendamentos?${chave}`),
+      api('GET', `/api/bloqueios?${chave}`),
+    ]);
+    if (!painel.isConnected || !estado.usuario) return;
+    function atualizarCalendario() {
+      estado.filtroProfissionalId = Number(profissional.value) || null;
+      estado.filtroStatus = status.value;
+      const visiveis = consultas.filter((ag) =>
+        (!estado.filtroProfissionalId || ag.profissional_id === estado.filtroProfissionalId) &&
+        (!estado.filtroStatus || ag.status === estado.filtroStatus)
+      );
+      const doPeriodo = visiveis.filter((ag) => ag.data >= intervalo[0] && ag.data <= intervalo[1] &&
+        (estado.modoAgenda !== 'mes' || ag.data.slice(0, 7) === dataISO.slice(0, 7)));
+      painel.querySelectorAll('.metrica strong').forEach((el, i) => {
+        const filtro = ROTULOS_METRICAS[i][2];
+        el.textContent = filtro ? doPeriodo.filter((ag) => ag.status === filtro).length : doPeriodo.length;
+      });
+      grade.replaceChildren();
+      if (!estado.profissionais.length) {
+        grade.appendChild(criarVazio('Cadastre um profissional para começar a agendar.'));
+      } else if (estado.modoAgenda === 'dia') {
+        preencherListaAgenda(grade, visiveis.filter((ag) => ag.data === dataISO));
+      } else {
+        const calendario = document.createElement('div');
+        calendario.className = estado.modoAgenda === 'mes' ? 'agenda-mes' : 'agenda-semana';
+        if (estado.modoAgenda === 'mes') {
+          for (const dia of DIAS_SEMANA) {
+            const rotulo = document.createElement('span');
+            rotulo.className = 'agenda-mes__rotulo';
+            rotulo.textContent = dia;
+            calendario.appendChild(rotulo);
+          }
+        }
+        for (const celula of celulas) {
+          const iso = paraISO(celula.data);
+          const doDia = visiveis.filter((ag) => ag.data === iso);
+          const temBloqueio = bloqueios.some((b) => b.data === iso && (!profissional.value || b.profissional_id === Number(profissional.value)));
+          const coluna = document.createElement('div');
+          coluna.className = 'agenda-coluna';
+          coluna.classList.toggle('is-fora', Boolean(celula.foraDoMes));
+          coluna.classList.toggle('is-selecionado', iso === dataISO);
+          const botao = document.createElement('button');
+          botao.type = 'button';
+          botao.className = 'agenda-coluna__dia';
+          botao.setAttribute('aria-label', `${formatarDataLonga(celula.data)}, ${doDia.length} consultas`);
+          botao.setAttribute('aria-pressed', String(iso === dataISO));
+          if (iso === hojeISO) botao.setAttribute('aria-current', 'date');
+          botao.innerHTML = `${estado.modoAgenda === 'semana' ? `<span>${celula.data.toLocaleDateString('pt-BR', { weekday: 'short' }).replace('.', '')}</span>` : ''}<strong>${celula.data.getDate()}</strong>`;
+          botao.onclick = async () => { estado.data = celula.data; await renderAgenda(); app.querySelector('.agenda-coluna.is-selecionado button')?.focus(); };
+          coluna.appendChild(botao);
+          if (estado.modoAgenda === 'mes') {
+            if (doDia.length || temBloqueio) {
+              const detalhe = document.createElement('small');
+              detalhe.textContent = [doDia.length ? `${doDia.length} consulta${doDia.length === 1 ? '' : 's'}` : '', temBloqueio ? 'Bloqueio' : ''].filter(Boolean).join(' · ');
+              coluna.appendChild(detalhe);
+            }
+          } else {
+            if (temBloqueio) {
+              const aviso = document.createElement('small');
+              aviso.className = 'agenda-coluna__bloqueio';
+              aviso.textContent = 'Dia bloqueado';
+              coluna.appendChild(aviso);
+            }
+            for (const ag of doDia) coluna.appendChild(criarConsultaAgenda(ag, true));
+            if (!doDia.length && !temBloqueio) {
+              const vazio = document.createElement('small');
+              vazio.className = 'agenda-coluna__vazio';
+              vazio.textContent = 'Sem consultas';
+              coluna.appendChild(vazio);
+            }
+          }
+          calendario.appendChild(coluna);
+        }
+        grade.appendChild(calendario);
+      }
+      const consultasDia = visiveis.filter((ag) => ag.data === dataISO);
+      const todosDoDia = consultas.filter((ag) => ag.data === dataISO);
+      const bloqueiosDia = bloqueios.filter((b) => b.data === dataISO);
+      listaDia.replaceChildren();
+      if (estado.modoAgenda !== 'dia') preencherListaAgenda(listaDia, consultasDia);
+      if (bloqueiosDia.length) {
+        const aviso = document.createElement('p');
+        aviso.className = 'agenda-mensagem';
+        aviso.textContent = `${bloqueiosDia.length} profissional(is) com o dia bloqueado.`;
+        listaDia.appendChild(aviso);
+      }
+      const acoes = document.createElement('div');
+      acoes.className = 'agenda-dia__acoes';
+      const detalhes = document.createElement('button');
+      detalhes.type = 'button';
+      detalhes.className = 'btn';
+      detalhes.textContent = 'Gerenciar dia';
+      detalhes.onclick = () => abrirModalDiaDetalhe(dataISO, todosDoDia, bloqueiosDia);
+      acoes.appendChild(detalhes);
+      if (![0, 6].includes(estado.data.getDay()) && estado.profissionais.length) {
+        const adicionar = document.createElement('button');
+        adicionar.type = 'button';
+        adicionar.className = 'btn btn--primary';
+        adicionar.innerHTML = `${icone('plus')} Agendar neste dia`;
+        adicionar.onclick = () => novoAgendamento();
+        acoes.appendChild(adicionar);
+      }
+      listaDia.appendChild(acoes);
+    }
+    profissional.onchange = status.onchange = atualizarCalendario;
+    atualizarCalendario();
+  } catch (err) {
+    if (!painel.isConnected || !estado.usuario) return;
+    grade.replaceChildren(elMensagemErro(err.message));
+    listaDia.replaceChildren();
+    const tentar = document.createElement('button');
+    tentar.type = 'button';
+    tentar.className = 'btn';
+    tentar.textContent = 'Tentar novamente';
+    tentar.onclick = renderAgenda;
+    grade.appendChild(tentar);
+  }
+}
+
+function criarConsultaAgenda(ag, compacta = false) {
+  const botao = document.createElement('button');
+  botao.type = 'button';
+  botao.className = `consulta-agenda${compacta ? ' consulta-agenda--compacta' : ''}`;
+  botao.style.setProperty('--cor-consulta', ag.profissional_cor || '#196a53');
+  botao.innerHTML = `
+    <time>${ag.hora_inicio.slice(0, 5)}</time>
+    <span class="consulta-agenda__info"><strong>${escapeHtml(ag.paciente_nome)}</strong>
+      <small>${escapeHtml(ag.procedimento || ag.profissional_nome)}</small></span>
+    <span class="badge badge-${ag.status}">${STATUS_LABEL[ag.status] || 'Consulta'}</span>`;
+  botao.onclick = () => abrirModalAgendamento(ag);
+  return botao;
+}
+
+function preencherListaAgenda(container, consultas) {
+  if (!consultas.length) {
+    const vazio = document.createElement('div');
+    vazio.className = 'agenda-vazia';
+    vazio.innerHTML = `<span class="metrica__icone">${icone('calendar')}</span><p>Nenhuma consulta para exibir.</p>`;
+    container.appendChild(vazio);
     return;
   }
-
-  const celulas = gerarCelulasMes(estado.data);
-  const inicioISO = paraISO(celulas[0].data);
-  const fimISO = paraISO(celulas[celulas.length - 1].data);
-  let [agendamentosMes, bloqueiosMes] = await Promise.all([
-    api('GET', `/api/agendamentos?inicio=${inicioISO}&fim=${fimISO}`),
-    api('GET', `/api/bloqueios?inicio=${inicioISO}&fim=${fimISO}`),
-  ]);
-  if (estado.filtroProfissionalId) {
-    agendamentosMes = agendamentosMes.filter((a) => a.profissional_id === estado.filtroProfissionalId);
-    bloqueiosMes = bloqueiosMes.filter((b) => b.profissional_id === estado.filtroProfissionalId);
-  }
-
-  const porDia = new Map();
-  for (const ag of agendamentosMes) {
-    if (!porDia.has(ag.data)) porDia.set(ag.data, []);
-    porDia.get(ag.data).push(ag);
-  }
-
-  const bloqueiosPorDia = new Map();
-  for (const b of bloqueiosMes) {
-    if (!bloqueiosPorDia.has(b.data)) bloqueiosPorDia.set(b.data, []);
-    bloqueiosPorDia.get(b.data).push(b);
-  }
-
-  const calendario = document.createElement('div');
-  calendario.className = 'calendario-mes';
-
-  for (const nomeDia of DIAS_SEMANA) {
-    const cab = document.createElement('div');
-    cab.className = 'calendario-mes__cabecalho';
-    cab.textContent = nomeDia;
-    calendario.appendChild(cab);
-  }
-
-  const hojeISO = paraISO(new Date());
-
-  for (const celula of celulas) {
-    const iso = paraISO(celula.data);
-    const agsDoDia = (porDia.get(iso) || []).sort((a, b) => a.hora_inicio.localeCompare(b.hora_inicio));
-    const bloqueiosDoDia = bloqueiosPorDia.get(iso) || [];
-    const fimDeSemana = [0, 6].includes(celula.data.getDay());
-
-    const diaEl = document.createElement('div');
-    diaEl.className =
-      'dia-mes' +
-      (celula.foraDoMes ? ' dia-mes--fora' : '') +
-      (iso === hojeISO ? ' dia-mes--hoje' : '') +
-      (fimDeSemana ? ' dia-mes--fechado' : '') +
-      (bloqueiosDoDia.length > 0 ? ' dia-mes--bloqueado' : '');
-    if (fimDeSemana) diaEl.title = 'A clínica não atende aos sábados e domingos.';
-
-    const numero = document.createElement('div');
-    numero.className = 'dia-mes__numero';
-    numero.textContent = celula.data.getDate();
-    diaEl.appendChild(numero);
-
-    if (fimDeSemana) {
-      const fechado = document.createElement('div');
-      fechado.className = 'dia-mes__fechado';
-      fechado.textContent = 'Fechado';
-      diaEl.appendChild(fechado);
-    }
-
-    if (bloqueiosDoDia.length > 0) {
-      const selo = document.createElement('div');
-      selo.className = 'dia-mes__bloqueio';
-      selo.title = bloqueiosDoDia.map((b) => `${b.profissional_nome} indisponível${b.motivo ? ` — ${b.motivo}` : ''}`).join('\n');
-      selo.textContent = '🚫';
-      diaEl.appendChild(selo);
-    }
-
-    if (agsDoDia.length > 0) {
-      const pontos = document.createElement('div');
-      pontos.className = 'dia-mes__pontos';
-      const coresUnicas = [...new Set(agsDoDia.map((a) => a.profissional_cor))].slice(0, 4);
-      for (const cor of coresUnicas) {
-        const ponto = document.createElement('span');
-        ponto.className = 'dia-mes__ponto';
-        ponto.style.background = cor;
-        pontos.appendChild(ponto);
-      }
-      diaEl.appendChild(pontos);
-
-      const contagem = document.createElement('div');
-      contagem.className = 'dia-mes__contagem';
-      contagem.textContent = agsDoDia.length === 1 ? '1 consulta' : `${agsDoDia.length} consultas`;
-      diaEl.appendChild(contagem);
-    }
-
-    diaEl.onclick = () => abrirModalDiaDetalhe(iso, agsDoDia, bloqueiosDoDia);
-    calendario.appendChild(diaEl);
-  }
-
-  app.appendChild(calendario);
+  const lista = document.createElement('div');
+  lista.className = 'agenda-lista';
+  for (const ag of consultas) lista.appendChild(criarConsultaAgenda(ag));
+  container.appendChild(lista);
 }
 
-function criarChipProfissional(id, nome, cor) {
-  const chip = document.createElement('button');
-  chip.className = 'chip-profissional' + (estado.filtroProfissionalId === id ? ' is-active' : '');
-  chip.style.color = cor;
-  chip.innerHTML = `<span class="chip-dot" style="background:${cor}"></span>${nome}`;
-  chip.onclick = () => {
-    estado.filtroProfissionalId = id;
-    renderAgenda();
-  };
-  return chip;
-}
 
 function abrirModalDiaDetalhe(dataISO, agendamentosDoDia, bloqueiosDoDia = []) {
   const container = document.createElement('div');
@@ -536,7 +729,7 @@ function abrirModalRemarcar(agendamento) {
   });
 
   form.querySelector('#btn-cancelar-remarcar').onclick = fecharModal;
-  configurarSeletorHora(form.querySelector('#input-hora-remarcar'), form.querySelector('#lista-hora-remarcar'));
+  configurarDisponibilidade(form, '#input-hora-remarcar', '#lista-hora-remarcar', agendamento);
   configurarSeletorData(
     form.querySelector('#texto-data-remarcar'),
     form.querySelector('#input-data-remarcar'),
@@ -552,12 +745,18 @@ function abrirModalRemarcar(agendamento) {
     const fd = new FormData(form);
     const dados = Object.fromEntries(fd.entries());
 
+    const enviar = form.querySelector('[type=submit]');
+    if (enviar.disabled) return;
+    enviar.disabled = true;
     try {
       await api('PUT', `/api/agendamentos/${agendamento.id}`, dados);
+      if (dados.data) estado.data = new Date(dados.data + 'T12:00:00');
       fecharModal();
       renderAgenda();
     } catch (err) {
       form.prepend(elMensagemErro(err.message));
+    } finally {
+      enviar.disabled = false;
     }
   };
 }
@@ -610,12 +809,18 @@ function abrirModalBloqueio(dataISO, profissionaisDisponiveis, agendamentosDoDia
       if (!confirmado) return;
     }
 
+    const enviar = form.querySelector('[type=submit]');
+    if (enviar.disabled) return;
+    enviar.disabled = true;
     try {
       await api('POST', '/api/bloqueios', dados);
+      if (dados.data) estado.data = new Date(dados.data + 'T12:00:00');
       fecharModal();
       renderAgenda();
     } catch (err) {
       form.prepend(elMensagemErro(err.message));
+    } finally {
+      enviar.disabled = false;
     }
   };
 }
@@ -710,27 +915,37 @@ function configurarSeletorData(inputTexto, inputOculto, calendario, { bloquearFi
         inputOculto.value = botao.dataset.iso;
         inputTexto.value = formatarDataCurta(botao.dataset.iso);
         calendario.hidden = true;
+        inputOculto.dispatchEvent(new Event('change', { bubbles: true }));
       };
     }
   }
 
-  inputTexto.addEventListener('click', () => {
+  function mostrarCalendario() {
     renderizar();
     calendario.hidden = false;
     posicionarFlutuante(inputTexto, calendario, 268);
+  }
+  inputTexto.addEventListener('click', mostrarCalendario);
+  inputTexto.addEventListener('keydown', (e) => {
+    if (['Enter', ' ', 'ArrowDown'].includes(e.key)) {
+      e.preventDefault();
+      mostrarCalendario();
+      calendario.querySelector('.date-picker__dia--selecionado:not([disabled]), .date-picker__dia:not([disabled])')?.focus();
+    }
   });
   calendario.addEventListener('mousedown', (e) => e.preventDefault());
-  inputTexto.addEventListener('blur', () => {
-    calendario.hidden = true;
+  inputTexto.parentElement.addEventListener('focusout', (e) => {
+    if (!inputTexto.parentElement.contains(e.relatedTarget)) calendario.hidden = true;
   });
 }
 
-function configurarSeletorHora(inputHora, listaHoras) {
+function configurarSeletorHora(inputHora, listaHoras, obterHorarios) {
   let indiceAtivo = -1;
 
   function renderizarLista(filtro) {
     const termo = (filtro || '').replace(/[^0-9:]/g, '');
-    const resultados = termo ? HORARIOS_PADRAO.filter((h) => h.startsWith(termo)).slice(0, 8) : HORARIOS_PADRAO;
+    const horarios = obterHorarios();
+    const resultados = termo ? horarios.filter((h) => h.startsWith(termo)) : horarios;
 
     indiceAtivo = -1;
     listaHoras.innerHTML =
@@ -756,7 +971,10 @@ function configurarSeletorHora(inputHora, listaHoras) {
   }
 
   inputHora.addEventListener('input', () => renderizarLista(inputHora.value));
-  inputHora.addEventListener('focus', () => renderizarLista(inputHora.value));
+  inputHora.addEventListener('focus', () => renderizarLista(''));
+  listaHoras.addEventListener('disponibilidade', () => {
+    if (document.activeElement === inputHora) renderizarLista('');
+  });
   inputHora.addEventListener('keydown', (e) => {
     const itens = listaHoras.querySelectorAll('.autocomplete__item');
     if (listaHoras.hidden || itens.length === 0) return;
@@ -781,10 +999,78 @@ function configurarSeletorHora(inputHora, listaHoras) {
   });
 }
 
+function configurarDisponibilidade(form, seletorHora, seletorLista, agendamento) {
+  const hora = form.querySelector(seletorHora);
+  const lista = form.querySelector(seletorLista);
+  const aviso = document.createElement('p');
+  aviso.className = 'horarios-disponiveis';
+  aviso.setAttribute('role', 'status');
+  hora.closest('.autocomplete').after(aviso);
+  let versao = 0;
+  let livres = [];
+  configurarSeletorHora(hora, lista, () => livres);
+
+  function atualizar(mensagem) {
+    aviso.textContent = mensagem;
+    lista.dispatchEvent(new Event('disponibilidade'));
+  }
+
+  async function consultar() {
+    const pedido = ++versao;
+    const data = form.elements.data.value;
+    const profissional = Number(form.elements.profissional_id?.value ?? agendamento?.profissional_id);
+    const duracao = Number(form.elements.duracao_min?.value ?? agendamento?.duracao_min);
+    livres = [];
+    if (!data || !profissional || !Number.isInteger(duracao) || duracao < 10 || duracao > 510) {
+      atualizar('Preencha a data, o profissional e a duração.');
+      return;
+    }
+    if ([0, 6].includes(new Date(data + 'T12:00:00').getDay())) {
+      atualizar('A clínica atende de segunda a sexta.');
+      return;
+    }
+    atualizar('Consultando horários…');
+    try {
+      const [consultas, bloqueios] = await Promise.all([
+        api('GET', '/api/agendamentos?data=' + data),
+        api('GET', '/api/bloqueios?inicio=' + data + '&fim=' + data),
+      ]);
+      if (pedido !== versao || !form.isConnected) return;
+      if (bloqueios.some((b) => b.profissional_id === profissional)) {
+        atualizar('Este profissional está indisponível neste dia.');
+        return;
+      }
+      const ocupadas = consultas.filter((ag) => ag.profissional_id === profissional && ag.id !== agendamento?.id && ag.status !== 'cancelado');
+      const minutos = (horario) => {
+        const [h, m] = horario.split(':').map(Number);
+        return h * 60 + m;
+      };
+      livres = HORARIOS_PADRAO.filter((horario) => {
+        const inicio = minutos(horario);
+        return inicio + duracao <= 17 * 60 + 30 && ocupadas.every((ag) => {
+          const reserva = minutos(ag.hora_inicio);
+          return inicio + duracao <= reserva || reserva + Number(ag.duracao_min) <= inicio;
+        });
+      });
+      if (livres.length && !agendamento && (!hora.value || hora.value === '09:00')) hora.value = livres[0];
+      atualizar(livres.length ? livres.length + ' horários livres · primeiro às ' + livres[0] : 'Nenhum horário livre para esta duração.');
+    } catch {
+      if (pedido === versao && form.isConnected) atualizar('Não foi possível consultar horários. A agenda valida ao salvar.');
+    }
+  }
+
+  form.addEventListener('change', (e) => {
+    if (['data', 'profissional_id', 'duracao_min'].includes(e.target.name)) consultar();
+  });
+  consultar();
+}
+
+
+
 function escapeHtml(str) {
   const div = document.createElement('div');
   div.textContent = str ?? '';
-  return div.innerHTML;
+  return div.innerHTML.replaceAll('"', '&quot;').replaceAll("'", '&#39;');
 }
 
 // ---------- Modal de agendamento ----------
@@ -804,7 +1090,7 @@ function abrirModalAgendamento(agendamento = null, horaSugerida = null, dataSuge
   const opcoesProfissionais = estado.profissionais
     .map(
       (p) =>
-        `<option value="${p.id}" ${agendamento?.profissional_id === p.id ? 'selected' : ''}>${escapeHtml(p.nome)}</option>`
+        `<option value="${p.id}" ${(agendamento?.profissional_id ?? estado.filtroProfissionalId) === p.id ? 'selected' : ''}>${escapeHtml(p.nome)}</option>`
     )
     .join('');
 
@@ -817,14 +1103,14 @@ function abrirModalAgendamento(agendamento = null, horaSugerida = null, dataSuge
   form.innerHTML = `
     <div class="linha-campos">
       <div class="campo">
-        <label>Paciente</label>
+        <label for="busca-paciente-agendamento">Paciente</label>
         <div class="autocomplete" id="autocomplete-paciente">
           <input
             type="text"
             id="busca-paciente-agendamento"
             placeholder="Digite o nome do paciente..."
             autocomplete="off"
-            value="${escapeHtml(pacienteAtual?.nome || '')}"
+            value="${escapeHtml(pacienteAtual?.nome || agendamento?.paciente_nome || '')}"
           />
           <input type="hidden" name="paciente_id" id="input-paciente-id" value="${agendamento?.paciente_id || ''}" />
           <div class="autocomplete__lista" id="lista-autocomplete-paciente" hidden></div>
@@ -866,7 +1152,7 @@ function abrirModalAgendamento(agendamento = null, horaSugerida = null, dataSuge
             pattern="([01][0-9]|2[0-3]):[0-5][0-9]"
             title="Use o formato HH:MM"
             autocomplete="off"
-            value="${agendamento?.hora_inicio?.slice(0, 5) || horaSugerida || '08:00'}"
+            value="${agendamento?.hora_inicio?.slice(0, 5) || horaSugerida || '09:00'}"
             required
           />
           <div class="autocomplete__lista" id="lista-autocomplete-hora" hidden></div>
@@ -876,7 +1162,7 @@ function abrirModalAgendamento(agendamento = null, horaSugerida = null, dataSuge
     <div class="linha-campos">
       <div class="campo">
         <label>Duração (min)</label>
-        <input type="number" name="duracao_min" min="10" step="10" value="${agendamento?.duracao_min || 30}" required />
+        <input type="number" name="duracao_min" min="10" max="510" step="1" value="${agendamento?.duracao_min || 30}" required />
       </div>
       ${
         editando
@@ -918,7 +1204,7 @@ function abrirModalAgendamento(agendamento = null, horaSugerida = null, dataSuge
     const termo = normalizarBusca(filtro);
     const resultados = termo
       ? estado.pacientes.filter((p) => normalizarBusca(p.nome).includes(termo)).slice(0, 8)
-      : estado.pacientes;
+      : estado.pacientes.slice(0, 8);
 
     indiceAtivoPaciente = -1;
     listaAutocomplete.innerHTML =
@@ -982,7 +1268,7 @@ function abrirModalAgendamento(agendamento = null, horaSugerida = null, dataSuge
     listaAutocomplete.hidden = true;
   });
 
-  configurarSeletorHora(form.querySelector('#input-hora-agendamento'), form.querySelector('#lista-autocomplete-hora'));
+  configurarDisponibilidade(form, '#input-hora-agendamento', '#lista-autocomplete-hora', agendamento);
   if (!dataBloqueada) {
     configurarSeletorData(
       form.querySelector('#texto-data-agendamento'),
@@ -1035,24 +1321,43 @@ function abrirModalAgendamento(agendamento = null, horaSugerida = null, dataSuge
     dados.duracao_min = Number(dados.duracao_min);
     dados.valor = Number(dados.valor) || 0;
 
+    const enviar = form.querySelector('[type=submit]');
+    if (enviar.disabled) return;
+    enviar.disabled = true;
     try {
       if (editando) {
         await api('PUT', `/api/agendamentos/${agendamento.id}`, dados);
       } else {
         await api('POST', '/api/agendamentos', dados);
       }
+      if (dados.data) estado.data = new Date(dados.data + 'T12:00:00');
       fecharModal();
       renderAgenda();
     } catch (err) {
       form.prepend(elMensagemErro(err.message));
+    } finally {
+      enviar.disabled = false;
     }
   };
 }
 
 // ================= PACIENTES =================
 
+function abrirPagina(titulo, descricao) {
+  const cabecalho = document.createElement('header');
+  cabecalho.className = 'pagina-cabecalho';
+  const texto = document.createElement('div');
+  const h1 = document.createElement('h1');
+  h1.textContent = titulo;
+  const p = document.createElement('p');
+  p.textContent = descricao;
+  texto.append(h1, p);
+  cabecalho.appendChild(texto);
+  app.replaceChildren(cabecalho);
+}
+
 async function renderPacientes() {
-  app.innerHTML = '';
+  abrirPagina('Pacientes', 'Consulte e atualize os cadastros da clínica.');
 
   const topo = document.createElement('div');
   topo.className = 'lista-topo';
@@ -1079,8 +1384,16 @@ async function renderPacientes() {
 async function listarEcarregarPacientes() {
   const lista = document.getElementById('lista-pacientes');
   if (!lista) return;
-  const query = estado.buscaPaciente ? `?busca=${encodeURIComponent(estado.buscaPaciente)}` : '';
-  const pacientes = await api('GET', `/api/pacientes${query}`);
+  const busca = estado.buscaPaciente;
+  const query = busca ? `?busca=${encodeURIComponent(busca)}` : '';
+  let pacientes;
+  try {
+    pacientes = await api('GET', `/api/pacientes${query}`);
+  } catch (err) {
+    if (lista.isConnected && busca === estado.buscaPaciente) lista.replaceChildren(elMensagemErro(err.message));
+    return;
+  }
+  if (!lista.isConnected || busca !== estado.buscaPaciente) return;
   lista.innerHTML = '';
 
   if (pacientes.length === 0) {
@@ -1175,6 +1488,9 @@ function abrirModalPaciente(paciente = null, aoSalvar = null) {
     const dados = Object.fromEntries(new FormData(form).entries());
     const antigo = form.querySelector('.mensagem-erro');
     if (antigo) antigo.remove();
+    const enviar = form.querySelector('[type=submit]');
+    if (enviar.disabled) return;
+    enviar.disabled = true;
     try {
       let resultado;
       if (editando) {
@@ -1188,6 +1504,8 @@ function abrirModalPaciente(paciente = null, aoSalvar = null) {
       else if (estado.view === 'pacientes') listarEcarregarPacientes();
     } catch (err) {
       form.prepend(elMensagemErro(err.message));
+    } finally {
+      enviar.disabled = false;
     }
   };
 }
@@ -1195,7 +1513,7 @@ function abrirModalPaciente(paciente = null, aoSalvar = null) {
 // ================= PROFISSIONAIS =================
 
 async function renderProfissionais() {
-  app.innerHTML = '';
+  abrirPagina('Profissionais', 'Gerencie os profissionais e identifique cada agenda pela cor.');
 
   const topo = document.createElement('div');
   topo.className = 'lista-topo';
@@ -1266,6 +1584,9 @@ function abrirModalProfissional(profissional = null) {
     const dados = Object.fromEntries(new FormData(form).entries());
     const antigo = form.querySelector('.mensagem-erro');
     if (antigo) antigo.remove();
+    const enviar = form.querySelector('[type=submit]');
+    if (enviar.disabled) return;
+    enviar.disabled = true;
     try {
       if (editando) {
         await api('PUT', `/api/profissionais/${profissional.id}`, dados);
@@ -1276,6 +1597,8 @@ function abrirModalProfissional(profissional = null) {
       renderProfissionais();
     } catch (err) {
       form.prepend(elMensagemErro(err.message));
+    } finally {
+      enviar.disabled = false;
     }
   };
 }
@@ -1283,7 +1606,7 @@ function abrirModalProfissional(profissional = null) {
 // ================= USUÁRIOS (admin) =================
 
 async function renderUsuarios() {
-  app.innerHTML = '';
+  abrirPagina('Usuários', 'Gerencie as contas e permissões da equipe.');
 
   const topo = document.createElement('div');
   topo.className = 'lista-topo';
@@ -1393,6 +1716,9 @@ function abrirModalUsuario(usuario = null) {
     const senha = fd.get('senha');
     if (senha) dados.senha = senha;
 
+    const enviar = form.querySelector('[type=submit]');
+    if (enviar.disabled) return;
+    enviar.disabled = true;
     try {
       if (editando) {
         await api('PUT', `/api/usuarios/${usuario.id}`, dados);
@@ -1403,6 +1729,8 @@ function abrirModalUsuario(usuario = null) {
       renderUsuarios();
     } catch (err) {
       form.prepend(elMensagemErro(err.message));
+    } finally {
+      enviar.disabled = false;
     }
   };
 }
@@ -1410,7 +1738,7 @@ function abrirModalUsuario(usuario = null) {
 // ================= FECHAMENTO (admin) =================
 
 async function renderFechamento() {
-  app.innerHTML = '';
+  abrirPagina('Fechamento', 'Confira o total dos atendimentos concluídos no mês.');
 
   const nav = document.createElement('div');
   nav.className = 'agenda__nav';
