@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=15" />
+  <link rel="stylesheet" href="style.css?v=16" />
 </head>
 <body>
   <section id="tela-login" class="login">
@@ -48,6 +48,7 @@
           </div>
         </div>
         <button type="submit" class="btn-entrar">Entrar <span aria-hidden="true">→</span></button>
+        <button type="button" class="btn login__atalho" data-abrir-atalho aria-haspopup="dialog">Adicionar à Área de Trabalho</button>
         <p class="login__rodape">Uso interno do consultório</p>
         <p class="login__credito">Desenvolvido por Guilherme Kinder</p>
       </form>
@@ -118,6 +119,7 @@
           </svg>
           <span>Rever tour</span>
         </button>
+        <button type="button" class="btn-tour sidebar__atalho" data-abrir-atalho aria-haspopup="dialog">Adicionar à Área de Trabalho</button>
         <button class="btn-sair" id="btn-sair" title="Sair" aria-label="Sair">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
             stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -132,6 +134,16 @@
 
   <div id="modal-root"></div>
 
+  <dialog id="dialog-atalho" class="dialog-atalho" aria-labelledby="titulo-atalho" aria-describedby="instrucao-atalho">
+    <h2 id="titulo-atalho">Atalho para a agenda</h2>
+    <p id="instrucao-atalho">Baixe o atalho e mova o arquivo da pasta Downloads para a Área de Trabalho do Windows. Depois, dê dois cliques no ícone sempre que quiser abrir a agenda.</p>
+    <form method="dialog" class="dialog-atalho__acoes">
+      <button type="submit" class="btn">Fechar</button>
+      <a class="btn btn--primary" href="agenda-odontologica.url" download="Agenda Odontológica.url">Baixar atalho</a>
+    </form>
+  </dialog>
+
   <script src="frontend.js?v=14" type="module"></script>
+  <script src="atalho.js" defer></script>
 </body>
 </html>

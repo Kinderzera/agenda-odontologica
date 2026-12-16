@@ -2145,3 +2145,51 @@ body { font-size: 15px; }
   .tour__acoes .btn { padding-inline: 9px; }
 }
 
+
+
+.login__atalho {
+  width: 100%;
+  min-height: 44px;
+  margin-top: 10px;
+}
+
+.sidebar__usuario .sidebar__atalho {
+  display: none;
+}
+
+@media (min-width: 860px) {
+  .sidebar__usuario .sidebar__atalho {
+    display: inline-flex;
+    grid-column: 1 / -1;
+    min-height: 40px;
+    background: #284d3f;
+    border-color: #456357;
+    color: #fff;
+  }
+
+  .sidebar__usuario .sidebar__atalho:hover { background: #34604f; }
+}
+
+.dialog-atalho {
+  width: min(420px, calc(100% - 32px));
+  padding: 22px;
+  border: 1px solid var(--borda);
+  border-radius: var(--raio);
+  background: var(--card);
+  color: var(--texto);
+  box-shadow: var(--sombra);
+}
+
+.dialog-atalho::backdrop { background: #17382e80; }
+.dialog-atalho h2 { margin: 0 0 10px; font-size: 20px; }
+.dialog-atalho p { margin: 0 0 18px; color: var(--texto-suave); line-height: 1.5; }
+
+.dialog-atalho__acoes {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.dialog-atalho__acoes .btn { min-height: 44px; }
+.dialog-atalho__acoes a { text-decoration: none; }
