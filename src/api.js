@@ -43,11 +43,22 @@ function ehFimDeSemana(data) {
 
 const ABERTURA_MIN = minutos('09:00');
 const FECHAMENTO_MIN = minutos('17:30');
+const INICIO_ALMOCO_MIN = minutos('12:00');
+const FIM_ALMOCO_MIN = minutos('13:30');
 
-function dentroDoHorarioComercial(hora_inicio, duracao_min) {
+function validarHorarioAgendamento(hora_inicio, duracao_min) {
+  if (typeof hora_inicio !== 'string' || !/^(?:[01]\d|2[0-3]):[0-5]\d(?::00)?$/.test(hora_inicio)) {
+    return 'Informe um horário válido no formato HH:MM.';
+  }
+  const duracao = Number(duracao_min);
+  if (!Number.isInteger(duracao) || duracao <= 0) return 'Informe uma duração válida.';
+
   const inicio = minutos(hora_inicio);
-  const fim = inicio + Number(duracao_min);
-  return inicio >= ABERTURA_MIN && fim <= FECHAMENTO_MIN;
+  const fim = inicio + duracao;
+  if (inicio < ABERTURA_MIN || fim > FECHAMENTO_MIN) return 'A clínica atende das 09:00 às 17:30.';
+  if (inicio < FIM_ALMOCO_MIN && fim > INICIO_ALMOCO_MIN) {
+    return 'O horário de almoço da clínica é das 12:00 às 13:30. Escolha um horário fora desse intervalo.';
+  }
 }
 
 async function checarBloqueio(profissional_id, data) {
@@ -257,9 +268,8 @@ export async function criarAgendamento(req, res) {
     return erro(res, 400, 'A clínica não atende aos sábados e domingos.');
   }
 
-  if (!dentroDoHorarioComercial(hora_inicio, duracao_min)) {
-    return erro(res, 400, 'A clínica atende das 09:00 às 17:30.');
-  }
+  const erroHorario = validarHorarioAgendamento(hora_inicio, duracao_min);
+  if (erroHorario) return erro(res, 400, erroHorario);
 
   const bloqueio = await checarBloqueio(profissional_id, data);
   if (bloqueio) {
@@ -304,9 +314,17 @@ export async function atualizarAgendamento(req, res, params) {
   const remarcado = candidato.data !== existente.data || candidato.profissional_id !== existente.profissional_id;
   const horarioAlterado =
     candidato.hora_inicio !== existente.hora_inicio || candidato.duracao_min !== existente.duracao_min;
+  const status = dados.status ?? existente.status;
+  const reativado = existente.status === 'cancelado' && status !== 'cancelado';
+  const pacienteAlterado = candidato.paciente_id !== existente.paciente_id;
 
-  if (dados.status !== 'cancelado') {
-    if (remarcado) {
+  if (status !== 'cancelado') {
+    if (remarcado || horarioAlterado || reativado || pacienteAlterado) {
+      const erroHorario = validarHorarioAgendamento(candidato.hora_inicio, candidato.duracao_min);
+      if (erroHorario) return erro(res, 400, erroHorario);
+    }
+
+    if (remarcado || reativado) {
       if (ehFimDeSemana(candidato.data)) {
         return erro(res, 400, 'A clínica não atende aos sábados e domingos.');
       }
@@ -319,10 +337,6 @@ export async function atualizarAgendamento(req, res, params) {
           `Este profissional está com o dia ${candidato.data} bloqueado${bloqueio.motivo ? ` (${bloqueio.motivo})` : ''}.`
         );
       }
-    }
-
-    if ((remarcado || horarioAlterado) && !dentroDoHorarioComercial(candidato.hora_inicio, candidato.duracao_min)) {
-      return erro(res, 400, 'A clínica atende das 09:00 às 17:30.');
     }
 
     const conflito = await checarConflito(candidato);
@@ -349,7 +363,7 @@ export async function atualizarAgendamento(req, res, params) {
       dados.procedimento ?? existente.procedimento,
       dados.valor ?? existente.valor,
       dados.observacoes ?? existente.observacoes,
-      dados.status ?? existente.status,
+      status,
       id,
     ]
   );

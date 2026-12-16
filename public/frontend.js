@@ -316,6 +316,7 @@ const ICONES = {
   right: '<path d="m9 6 6 6-6 6"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
   filter: '<path d="M4 7h16M7 12h10m-7 5h4"/>',
+  phone: '<path d="M7 3H4a1 1 0 0 0-1 1c0 9.4 7.6 17 17 17a1 1 0 0 0 1-1v-3l-5-2-2 2a13.4 13.4 0 0 1-7-7l2-2-2-5Z"/>',
 };
 
 function icone(nome) {
@@ -585,18 +586,29 @@ async function renderAgenda() {
   }
 }
 
+function telefoneDaConsulta(ag) {
+  const telefone = (ag.paciente_telefone || '').trim();
+  const digitos = telefone.replace(/\D/g, '');
+  if (!digitos) return '<span class="consulta-telefone consulta-telefone--ausente">Sem telefone cadastrado</span>';
+  const numero = telefone.startsWith('+') ? '+' + digitos : digitos;
+  return `<a class="consulta-telefone" href="tel:${numero}" aria-label="Ligar para ${escapeHtml(ag.paciente_nome)} no número ${escapeHtml(telefone)}">
+    ${icone('phone')}<span>${escapeHtml(telefone)}</span></a>`;
+}
+
 function criarConsultaAgenda(ag, compacta = false) {
-  const botao = document.createElement('button');
-  botao.type = 'button';
-  botao.className = `consulta-agenda${compacta ? ' consulta-agenda--compacta' : ''}`;
-  botao.style.setProperty('--cor-consulta', ag.profissional_cor || '#196a53');
-  botao.innerHTML = `
-    <time>${ag.hora_inicio.slice(0, 5)}</time>
-    <span class="consulta-agenda__info"><strong>${escapeHtml(ag.paciente_nome)}</strong>
-      <small>${escapeHtml(ag.procedimento || ag.profissional_nome)}</small></span>
-    <span class="badge badge-${ag.status}">${STATUS_LABEL[ag.status] || 'Consulta'}</span>`;
-  botao.onclick = () => abrirModalAgendamento(ag);
-  return botao;
+  const cartao = document.createElement('div');
+  cartao.className = `consulta-agenda${compacta ? ' consulta-agenda--compacta' : ''}`;
+  cartao.style.setProperty('--cor-consulta', ag.profissional_cor || '#196a53');
+  cartao.innerHTML = `
+    <button type="button" class="consulta-agenda__abrir">
+      <time>${ag.hora_inicio.slice(0, 5)}</time>
+      <span class="consulta-agenda__info"><strong>${escapeHtml(ag.paciente_nome)}</strong>
+        <small>${escapeHtml(ag.procedimento || ag.profissional_nome)}</small></span>
+      <span class="badge badge-${ag.status}">${STATUS_LABEL[ag.status] || 'Consulta'}</span>
+    </button>
+    ${telefoneDaConsulta(ag)}`;
+  cartao.querySelector('button').onclick = () => abrirModalAgendamento(ag);
+  return cartao;
 }
 
 function preencherListaAgenda(container, consultas) {
@@ -680,6 +692,7 @@ function abrirModalDiaDetalhe(dataISO, agendamentosDoDia, bloqueiosDoDia = []) {
             <span class="badge badge-${ag.status}">${STATUS_LABEL[ag.status]}</span>
           </div>
           <div class="dia-detalhe__meta">${escapeHtml(ag.procedimento || 'Sem procedimento definido')} · ${escapeHtml(ag.profissional_nome)}</div>
+          ${telefoneDaConsulta(ag)}
           <div class="dia-detalhe__meta">
             ${ag.valor ? formatarMoeda(ag.valor) + ' · ' : ''}${ehConvenio ? 'Convênio' + (ag.paciente_convenio_nome ? ' (' + escapeHtml(ag.paciente_convenio_nome) + ')' : '') : 'Particular'}
           </div>
@@ -693,7 +706,9 @@ function abrirModalDiaDetalhe(dataISO, agendamentosDoDia, bloqueiosDoDia = []) {
           </svg>
         </button>
       `;
-      item.onclick = () => abrirModalAgendamento(ag);
+      item.onclick = (e) => {
+        if (!e.target.closest('a')) abrirModalAgendamento(ag);
+      };
       item.querySelector('.btn-remarcar').onclick = (e) => {
         e.stopPropagation();
         abrirModalRemarcar(ag);
@@ -734,9 +749,14 @@ function abrirModalRemarcar(agendamento) {
     <div class="campo">
       <label>Nova data</label>
       <div class="autocomplete" id="seletor-data-remarcar">
-        <input type="text" id="texto-data-remarcar" value="${formatarDataCurta(agendamento.data)}" readonly required />
+        <div class="agenda-horario__campo">
+          <input type="text" id="texto-data-remarcar" value="${formatarDataCurta(agendamento.data)}" readonly required />
+          <button type="button" class="btn" data-alterar-data aria-expanded="false"
+                  aria-controls="calendario-data-remarcar">${icone('calendar')} Escolher data</button>
+        </div>
         <input type="hidden" name="data" id="input-data-remarcar" value="${agendamento.data}" />
-        <div class="date-picker" id="calendario-data-remarcar" hidden></div>
+        <div class="date-picker date-picker--remarcar" id="calendario-data-remarcar" role="group"
+             aria-label="Calendário da remarcação" hidden></div>
       </div>
     </div>
     ${campoHorario('input-hora-remarcar', 'Novo horário', agendamento.hora_inicio.slice(0, 5))}
@@ -871,7 +891,10 @@ function horarioDosMinutos(minutos) {
 
 const INICIO_EXPEDIENTE = minutosDoHorario('09:00');
 const FIM_EXPEDIENTE = minutosDoHorario('17:30');
-const DURACOES_AGENDAMENTO = Array.from({ length: (FIM_EXPEDIENTE - INICIO_EXPEDIENTE) / 30 },
+const INICIO_ALMOCO = minutosDoHorario('12:00');
+const FIM_ALMOCO = minutosDoHorario('13:30');
+const MAIOR_TURNO = Math.max(INICIO_ALMOCO - INICIO_EXPEDIENTE, FIM_EXPEDIENTE - FIM_ALMOCO);
+const DURACOES_AGENDAMENTO = Array.from({ length: MAIOR_TURNO / 30 },
   (_, i) => (i + 1) * 30);
 const HORARIOS_EXPEDIENTE = Array.from({ length: (FIM_EXPEDIENTE - INICIO_EXPEDIENTE) / 15 },
   (_, i) => INICIO_EXPEDIENTE + i * 15);
@@ -894,6 +917,8 @@ function posicionarFlutuante(input, painel, larguraFixa) {
 }
 
 function configurarSeletorData(inputTexto, inputOculto, calendario, { bloquearFimDeSemana = false } = {}) {
+  const seletor = calendario.parentElement;
+  const alternar = seletor.querySelector('[data-alterar-data]');
   let mesAtual = new Date(inputOculto.value ? inputOculto.value + 'T00:00:00' : new Date());
   mesAtual = new Date(mesAtual.getFullYear(), mesAtual.getMonth(), 1);
 
@@ -925,25 +950,27 @@ function configurarSeletorData(inputTexto, inputOculto, calendario, { bloquearFi
             ]
               .filter(Boolean)
               .join(' ');
-            return `<button type="button" class="${classes}" data-iso="${iso}" ${desabilitado ? 'disabled' : ''}>${c.data.getDate()}</button>`;
+            return `<button type="button" class="${classes}" data-iso="${iso}" aria-label="${formatarDataLonga(c.data)}"
+                aria-pressed="${iso === selecionadoISO}" ${desabilitado ? 'disabled' : ''}>${c.data.getDate()}</button>`;
           })
           .join('')}
       </div>
     `;
 
-    calendario.querySelector('[data-dir="-1"]').onclick = () => {
-      mesAtual = new Date(mesAtual.getFullYear(), mesAtual.getMonth() - 1, 1);
-      renderizar();
-    };
-    calendario.querySelector('[data-dir="1"]').onclick = () => {
-      mesAtual = new Date(mesAtual.getFullYear(), mesAtual.getMonth() + 1, 1);
-      renderizar();
-    };
+    for (const botao of calendario.querySelectorAll('[data-dir]')) {
+      botao.onclick = () => {
+        const direcao = botao.dataset.dir;
+        mesAtual = new Date(mesAtual.getFullYear(), mesAtual.getMonth() + Number(direcao), 1);
+        renderizar();
+        calendario.querySelector(`[data-dir="${direcao}"]`).focus();
+      };
+    }
     for (const botao of calendario.querySelectorAll('.date-picker__dia:not([disabled])')) {
       botao.onclick = () => {
         inputOculto.value = botao.dataset.iso;
         inputTexto.value = formatarDataCurta(botao.dataset.iso);
-        calendario.hidden = true;
+        (alternar || inputTexto).focus();
+        fecharCalendario();
         inputOculto.dispatchEvent(new Event('change', { bubbles: true }));
       };
     }
@@ -952,7 +979,23 @@ function configurarSeletorData(inputTexto, inputOculto, calendario, { bloquearFi
   function mostrarCalendario() {
     renderizar();
     calendario.hidden = false;
-    posicionarFlutuante(inputTexto, calendario, 268);
+    if (alternar) alternar.setAttribute('aria-expanded', 'true');
+    else posicionarFlutuante(inputTexto, calendario, 268);
+  }
+
+  function fecharCalendario() {
+    calendario.hidden = true;
+    alternar?.setAttribute('aria-expanded', 'false');
+  }
+
+  if (alternar) {
+    alternar.onclick = () => {
+      if (calendario.hidden) mostrarCalendario();
+      else fecharCalendario();
+    };
+    seletor.closest('form').addEventListener('click', (e) => {
+      if (!e.composedPath().includes(seletor)) fecharCalendario();
+    });
   }
   inputTexto.addEventListener('click', mostrarCalendario);
   inputTexto.addEventListener('keydown', (e) => {
@@ -963,8 +1006,15 @@ function configurarSeletorData(inputTexto, inputOculto, calendario, { bloquearFi
     }
   });
   calendario.addEventListener('mousedown', (e) => e.preventDefault());
-  inputTexto.parentElement.addEventListener('focusout', (e) => {
-    if (!inputTexto.parentElement.contains(e.relatedTarget)) calendario.hidden = true;
+  seletor.addEventListener('focusout', (e) => {
+    if (!alternar && e.relatedTarget && !seletor.contains(e.relatedTarget)) fecharCalendario();
+  });
+  seletor.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && !calendario.hidden) {
+      e.stopPropagation();
+      (alternar || inputTexto).focus();
+      fecharCalendario();
+    }
   });
 }
 
@@ -1003,6 +1053,16 @@ function configurarDisponibilidade(form, agendamento) {
     lista.innerHTML = horarios.map(({ inicio, reserva, disponivel }) => {
       const horario = horarioDosMinutos(inicio);
       const selecionado = horario === hora.value;
+      if (inicio >= INICIO_ALMOCO && inicio < FIM_ALMOCO) {
+        return `
+          <li class="agenda-horario__linha agenda-horario__linha--almoco">
+            <time datetime="${horario}">${horario}</time>
+            <span><strong>Horário de almoço</strong>
+              ${reserva ? `<small>Consulta já registrada · ${escapeHtml(reserva.procedimento || 'Atendimento')}</small>` : ''}
+            </span>
+          </li>
+        `;
+      }
       if (reserva) {
         const periodo = horarioDosMinutos(reserva.inicio) + '–' + horarioDosMinutos(reserva.fim);
         return `
@@ -1039,10 +1099,7 @@ function configurarDisponibilidade(form, agendamento) {
 
   hora.addEventListener('click', () => alternarLista(true));
   botao.addEventListener('click', () => alternarLista(lista.hidden));
-  campo.addEventListener('focusout', (e) => {
-    if (e.relatedTarget && !campo.contains(e.relatedTarget)) alternarLista(false);
-  });
-  form.addEventListener('pointerdown', (e) => {
+  form.addEventListener('click', (e) => {
     if (!campo.contains(e.target)) alternarLista(false);
   });
   campo.addEventListener('keydown', (e) => {
@@ -1103,6 +1160,7 @@ function configurarDisponibilidade(form, agendamento) {
           return { inicio, fim: inicio + Number(ag.duracao_min), procedimento: ag.procedimento };
         });
       const cabe = (inicio) => inicio >= INICIO_EXPEDIENTE && inicio + duracao <= FIM_EXPEDIENTE &&
+        (inicio + duracao <= INICIO_ALMOCO || inicio >= FIM_ALMOCO) &&
         reservas.every((reserva) => inicio + duracao <= reserva.inicio || reserva.fim <= inicio);
       const primeiroLivre = HORARIOS_EXPEDIENTE.find(cabe);
       if (primeiroLivre !== undefined && !agendamento && (!hora.value || hora.value === '09:00')) {

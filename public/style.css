@@ -1147,6 +1147,16 @@ textarea:focus-visible {
   padding: 14px;
 }
 
+.date-picker--remarcar {
+  position: static;
+  width: min(100%, 350px);
+  margin-top: 8px;
+  box-shadow: none;
+}
+
+.date-picker--remarcar .date-picker__dia,
+.date-picker--remarcar .date-picker__nav { min-height: 42px; }
+
 .date-picker__cabecalho {
   display: flex;
   align-items: center;
@@ -1618,8 +1628,40 @@ textarea:focus-visible {
 .agenda-vazia p { margin: 9px 0 0; }
 .agenda-mensagem { margin: 0; padding: 13px; font-size: 13px; color: var(--texto-suave); }
 .agenda-lista { padding: 10px; display: grid; gap: 6px; }
-.consulta-agenda { display: flex; align-items: center; flex-wrap: wrap; gap: 5px 7px; width: 100%; text-align: left; padding: 7px 8px; border: 1px solid var(--borda); border-left: 3px solid var(--cor-consulta); background: #f7faf8; color: var(--texto); border-radius: 8px; cursor: pointer; min-width: 0; }
+.consulta-agenda { display: grid; width: 100%; padding: 7px 8px; border: 1px solid var(--borda); border-left: 3px solid var(--cor-consulta); background: #f7faf8; border-radius: 8px; min-width: 0; }
 .consulta-agenda:hover { background: #eaf4ed; }
+.consulta-agenda__abrir {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 7px 9px;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--texto);
+  text-align: left;
+  cursor: pointer;
+}
+.consulta-telefone {
+  justify-self: start;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 100%;
+  min-height: 28px;
+  color: var(--azul-escuro);
+  font-size: .8125rem;
+  font-weight: 700;
+  line-height: 1.25;
+  text-underline-offset: 3px;
+  overflow-wrap: anywhere;
+}
+.consulta-telefone svg { width: 14px; height: 14px; flex: none; }
+.consulta-telefone--ausente { color: var(--texto-suave); font-weight: 400; }
+.consulta-agenda--compacta .consulta-telefone svg { display: none; }
+.consulta-agenda--compacta .consulta-telefone { font-size: .75rem; }
 .consulta-agenda time { font-size: 11px; font-weight: 800; color: var(--texto-suave); }
 .consulta-agenda__info { flex: 1 1 75px; min-width: 0; display: grid; gap: 3px; }
 .consulta-agenda strong { font-size: 12px; }
@@ -1673,6 +1715,7 @@ textarea:focus-visible {
 .agenda-horario__linha time { font-weight: 800; font-variant-numeric: tabular-nums; color: var(--texto); }
 .agenda-horario__linha strong { color: var(--texto); }
 .agenda-horario__linha small { display: block; margin-top: 2px; }
+.agenda-horario__linha--almoco { background: #fbf1dd; }
 
 .agenda-horario__opcao {
   width: 100%;
@@ -1925,7 +1968,7 @@ body { font-size: 15px; }
   .agenda-vazia .metrica__icone { width: 33px; height: 33px; }
   .agenda-vazia p { margin-top: 7px; }
   .agenda-lista { padding: 9px; }
-  .consulta-agenda { min-height: 54px; }
+  .consulta-agenda__abrir, .consulta-telefone { min-height: 44px; }
   .consulta-agenda time { font-size: 13px; }
   .consulta-agenda strong { font-size: 15px; }
   .consulta-agenda small { font-size: 13px; }
