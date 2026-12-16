@@ -10,7 +10,9 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
   <link rel="icon" type="image/png" href="assets/logo.png" />
-  <link rel="stylesheet" href="style.css?v=17" />
+  <link rel="apple-touch-icon" href="assets/logo.png" />
+  <meta name="apple-mobile-web-app-title" content="Agenda Odontológica" />
+  <link rel="stylesheet" href="style.css?v=18" />
 </head>
 <body>
   <section id="tela-login" class="login">
@@ -135,17 +137,23 @@
 
   <div id="modal-root"></div>
 
-  <dialog id="dialog-atalho" class="dialog-atalho" aria-labelledby="titulo-atalho" aria-describedby="instrucao-atalho">
-    <h2 id="titulo-atalho">Criar atalho no Google Chrome</h2>
-    <p id="instrucao-atalho">Com esta página aberta no Chrome, clique no menu <strong>⋮</strong> no canto superior direito do navegador.</p>
-    <p>Escolha <strong>Transmitir, salvar e compartilhar</strong> e depois <strong>Criar atalho…</strong></p>
-    <p>Dê o nome <strong>Agenda Odontológica</strong> ao atalho e clique em <strong>Criar</strong>. O ícone na Área de Trabalho abre a agenda no Chrome.</p>
+  <dialog id="dialog-atalho" class="dialog-atalho" aria-labelledby="titulo-atalho">
+    <h2 id="titulo-atalho">Criar atalho para a agenda</h2>
+    <div id="instrucoes-atalho-pc">
+      <p>Com esta página aberta no Chrome, clique no menu <strong>⋮</strong> no canto superior direito do navegador.</p>
+      <p>Escolha <strong>Transmitir, salvar e compartilhar</strong> e depois <strong>Criar atalho…</strong></p>
+      <p>Dê o nome <strong>Agenda Odontológica</strong> ao atalho e clique em <strong>Criar</strong>. O ícone na Área de Trabalho abre a agenda no Chrome.</p>
+    </div>
+    <div id="instrucoes-atalho-iphone" hidden>
+      <p>Abra a agenda no <strong>Safari</strong> e toque em <strong>Compartilhar</strong>. Dependendo do layout, essa opção fica no menu da página ou na barra de ferramentas.</p>
+      <p>Toque em <strong>Adicionar à Tela de Início</strong> e confirme em <strong>Adicionar</strong>. Se aparecer a opção <strong>Abrir como App da Web</strong>, ative-a para abrir a agenda em uma janela própria.</p>
+    </div>
     <form method="dialog" class="dialog-atalho__acoes">
       <button type="submit" class="btn btn--primary">Entendi</button>
     </form>
   </dialog>
 
   <script src="frontend.js?v=14" type="module"></script>
-  <script src="atalho.js" defer></script>
+  <script src="atalho.js?v=2" defer></script>
 </body>
 </html>

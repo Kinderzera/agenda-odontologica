@@ -2172,6 +2172,15 @@ body { font-size: 15px; }
   .sidebar__usuario .sidebar__atalho:hover { background: #34604f; }
 }
 
+@media (max-width: 859px) {
+  [data-atalho-iphone] .sidebar__usuario .sidebar__atalho {
+    display: inline-flex;
+    min-height: 44px;
+    padding-inline: 8px;
+    font-size: 12px;
+  }
+}
+
 .dialog-atalho {
   width: min(420px, calc(100% - 32px));
   padding: 22px;
