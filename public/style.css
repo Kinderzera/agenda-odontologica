@@ -2160,8 +2160,10 @@ body { font-size: 15px; }
 @media (min-width: 860px) {
   .sidebar__usuario .sidebar__atalho {
     display: inline-flex;
-    grid-column: 1 / -1;
+    grid-area: 3 / 1 / 4 / -1;
     min-height: 40px;
+    padding-inline: 9px;
+    font-size: 12px;
     background: #284d3f;
     border-color: #456357;
     color: #fff;
