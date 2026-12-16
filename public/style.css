@@ -959,6 +959,55 @@ textarea:focus-visible {
   margin-top: 8px;
 }
 
+.seletor-procedimento__campo {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+}
+
+.seletor-procedimento__lista {
+  max-height: min(13.5rem, 35dvh);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  margin-top: 8px;
+  padding: 4px;
+  border: 1px solid var(--borda-forte);
+  border-radius: 10px;
+  background: var(--card);
+}
+
+.seletor-procedimento__lista > button {
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  padding: 9px 12px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--texto);
+  text-align: left;
+  line-height: 1.35;
+  cursor: pointer;
+}
+
+.seletor-procedimento__lista > button:hover,
+.seletor-procedimento__lista > button.is-selecionado {
+  background: var(--azul-tinta);
+}
+
+.seletor-procedimento__lista > button:focus-visible {
+  outline: 2px solid var(--azul);
+  outline-offset: -2px;
+  background: var(--azul-tinta);
+}
+
+.seletor-procedimento__vazio {
+  margin: 0;
+  padding: 9px 12px;
+  color: var(--texto-suave);
+  font-size: 14px;
+}
+
 .autocomplete { position: relative; }
 
 .autocomplete input[readonly] {

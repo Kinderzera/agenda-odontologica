@@ -1112,6 +1112,63 @@ const STATUS_LABEL = {
   faltou: 'Faltou',
 };
 
+function configurarSeletorProcedimento(seletor) {
+  const campo = seletor.querySelector('input');
+  const alternar = seletor.querySelector('[aria-expanded]');
+  const lista = seletor.querySelector('.seletor-procedimento__lista');
+  const opcoes = [...lista.querySelectorAll('button')];
+  const aviso = lista.querySelector('[role="status"]');
+
+  function fecharLista() {
+    lista.hidden = true;
+    alternar.setAttribute('aria-expanded', 'false');
+  }
+
+  function abrirLista(busca = '') {
+    const termos = normalizarBusca(busca.trim()).split(/\s+/);
+    for (const opcao of opcoes) {
+      const nome = normalizarBusca(opcao.textContent);
+      opcao.hidden = !termos.every((termo) => nome.includes(termo));
+      opcao.classList.toggle('is-selecionado', opcao.textContent === campo.value);
+    }
+    aviso.hidden = opcoes.some((opcao) => !opcao.hidden);
+    lista.hidden = false;
+    lista.scrollTop = 0;
+    alternar.setAttribute('aria-expanded', 'true');
+  }
+
+  alternar.onclick = () => {
+    if (lista.hidden) abrirLista();
+    else fecharLista();
+  };
+  campo.oninput = () => abrirLista(campo.value);
+
+  for (const opcao of opcoes) {
+    opcao.onclick = () => {
+      campo.value = opcao.textContent;
+      campo.focus();
+      fecharLista();
+    };
+  }
+
+  seletor.addEventListener('focusout', (e) => {
+    if (e.relatedTarget && !seletor.contains(e.relatedTarget)) fecharLista();
+  });
+
+  seletor.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowDown' && (e.target === campo || e.target === alternar)) {
+      e.preventDefault();
+      if (lista.hidden) abrirLista();
+      opcoes.find((opcao) => !opcao.hidden)?.focus();
+    } else if (!lista.hidden && (e.key === 'Escape' || (e.key === 'Enter' && e.target === campo))) {
+      e.preventDefault();
+      e.stopPropagation();
+      campo.focus();
+      fecharLista();
+    }
+  });
+}
+
 function abrirModalAgendamento(agendamento = null, horaSugerida = null, dataSugerida = null, dataBloqueada = false) {
   const editando = !!agendamento;
   const form = document.createElement('form');
@@ -1199,36 +1256,40 @@ function abrirModalAgendamento(agendamento = null, horaSugerida = null, dataSuge
           : ''
       }
     </div>
-    <div class="linha-campos">
-      <div class="campo">
-        <label for="procedimento-agendamento">Procedimento</label>
-        <input
-          type="text"
-          id="procedimento-agendamento"
-          name="procedimento"
-          list="procedimentos-padrao"
-          value="${escapeHtml(agendamento?.procedimento || '')}"
-          placeholder="Selecione ou digite"
-        />
-        <datalist id="procedimentos-padrao">
-          <option value="Restauração"></option>
-          <option value="Canal"></option>
-          <option value="Raspagem"></option>
-          <option value="Profilaxia com flúor"></option>
-          <option value="Extração"></option>
-          <option value="Prótese total"></option>
-          <option value="Prótese parcial removível acrílica"></option>
-          <option value="Prótese parcial removível com grampo"></option>
-          <option value="Prótese parcial removível flexível"></option>
-          <option value="Coroa cerâmica"></option>
-          <option value="Coroa Artglass"></option>
-          <option value="Restauração com pino"></option>
-        </datalist>
+    <div class="campo">
+      <label for="procedimento-agendamento">Procedimento</label>
+      <div class="seletor-procedimento" id="seletor-procedimento">
+        <div class="seletor-procedimento__campo">
+          <input
+            type="text"
+            id="procedimento-agendamento"
+            name="procedimento"
+            autocomplete="off"
+            value="${escapeHtml(agendamento?.procedimento || '')}"
+            placeholder="Digite para buscar"
+          />
+          <button type="button" class="btn" aria-expanded="false" aria-controls="procedimentos-padrao">Ver opções</button>
+        </div>
+        <div class="seletor-procedimento__lista" id="procedimentos-padrao" role="group" aria-label="Procedimentos padrão" hidden>
+          <button type="button">Restauração</button>
+          <button type="button">Canal</button>
+          <button type="button">Raspagem</button>
+          <button type="button">Profilaxia com flúor</button>
+          <button type="button">Extração</button>
+          <button type="button">Prótese total</button>
+          <button type="button">Prótese parcial removível acrílica</button>
+          <button type="button">Prótese parcial removível com grampo</button>
+          <button type="button">Prótese parcial removível flexível</button>
+          <button type="button">Coroa cerâmica</button>
+          <button type="button">Coroa Artglass</button>
+          <button type="button">Restauração com pino</button>
+          <p class="seletor-procedimento__vazio" role="status" hidden>Nenhuma opção encontrada. Você pode manter o texto digitado.</p>
+        </div>
       </div>
-      <div class="campo">
-        <label>Valor (R$)</label>
-        <input type="number" name="valor" min="0" step="0.01" value="${agendamento?.valor ?? 0}" />
-      </div>
+    </div>
+    <div class="campo">
+      <label>Valor (R$)</label>
+      <input type="number" name="valor" min="0" step="0.01" value="${agendamento?.valor ?? 0}" />
     </div>
     <div class="campo">
       <label>Observações</label>
@@ -1244,6 +1305,8 @@ function abrirModalAgendamento(agendamento = null, horaSugerida = null, dataSuge
   abrirModal(editando ? 'Editar agendamento' : 'Novo agendamento', form, { classe: 'modal--formulario' });
 
   form.querySelector('#btn-cancelar-modal').onclick = fecharModal;
+
+  configurarSeletorProcedimento(form.querySelector('#seletor-procedimento'));
 
   const inputBuscaPaciente = form.querySelector('#busca-paciente-agendamento');
   const inputPacienteId = form.querySelector('#input-paciente-id');
