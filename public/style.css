@@ -1094,6 +1094,18 @@ textarea:focus-visible {
   padding: 6px;
 }
 
+.autocomplete__lista--pacientes {
+  position: static;
+  margin-top: 5px;
+  box-shadow: none;
+}
+
+.autocomplete__lista--pacientes .autocomplete__item {
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  overflow-wrap: anywhere;
+}
+
 .autocomplete__item {
   display: flex;
   align-items: center;

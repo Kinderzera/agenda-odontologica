@@ -1196,10 +1196,16 @@ function abrirModalAgendamento(agendamento = null, horaSugerida = null, dataSuge
             id="busca-paciente-agendamento"
             placeholder="Digite o nome do paciente..."
             autocomplete="off"
+            role="combobox"
+            aria-autocomplete="list"
+            aria-expanded="false"
+            aria-controls="lista-autocomplete-paciente"
             value="${escapeHtml(pacienteAtual?.nome || agendamento?.paciente_nome || '')}"
           />
           <input type="hidden" name="paciente_id" id="input-paciente-id" value="${agendamento?.paciente_id || ''}" />
-          <div class="autocomplete__lista" id="lista-autocomplete-paciente" hidden></div>
+          <div class="autocomplete__lista autocomplete__lista--pacientes" id="lista-autocomplete-paciente"
+               role="listbox" aria-label="Pacientes cadastrados" hidden></div>
+          <div class="autocomplete__vazio" id="aviso-autocomplete-paciente" role="status" hidden></div>
         </div>
         <button type="button" class="btn btn--sm campo__acao-inline" id="btn-novo-paciente-inline">+ Novo paciente</button>
       </div>
@@ -1311,42 +1317,70 @@ function abrirModalAgendamento(agendamento = null, horaSugerida = null, dataSuge
   const inputBuscaPaciente = form.querySelector('#busca-paciente-agendamento');
   const inputPacienteId = form.querySelector('#input-paciente-id');
   const listaAutocomplete = form.querySelector('#lista-autocomplete-paciente');
+  const avisoAutocomplete = form.querySelector('#aviso-autocomplete-paciente');
   let indiceAtivoPaciente = -1;
 
+  function fecharListaPacientes() {
+    listaAutocomplete.hidden = true;
+    avisoAutocomplete.hidden = true;
+    inputBuscaPaciente.setAttribute('aria-expanded', 'false');
+    inputBuscaPaciente.removeAttribute('aria-activedescendant');
+  }
+
   function renderizarListaPacientes(filtro) {
-    const termo = normalizarBusca(filtro);
-    const resultados = termo
-      ? estado.pacientes.filter((p) => normalizarBusca(p.nome).includes(termo)).slice(0, 8)
-      : estado.pacientes.slice(0, 8);
+    const termos = normalizarBusca(filtro.trim()).split(/\s+/);
+    const correspondencias = estado.pacientes.filter((p) => {
+      const nome = normalizarBusca(p.nome);
+      return termos.every((termo) => nome.includes(termo));
+    });
+    const resultados = correspondencias.slice(0, 20);
 
     indiceAtivoPaciente = -1;
-    listaAutocomplete.innerHTML =
-      resultados.length === 0
-        ? '<div class="autocomplete__vazio">Nenhum paciente encontrado.</div>'
-        : resultados
-            .map(
-              (p) =>
-                `<div class="autocomplete__item" data-id="${p.id}"><span>${escapeHtml(p.nome)}</span>${p.telefone ? `<small>${escapeHtml(p.telefone)}</small>` : ''}</div>`
-            )
-            .join('');
-
-    for (const item of listaAutocomplete.querySelectorAll('.autocomplete__item')) {
-      item.onclick = () => selecionarPaciente(resultados.find((p) => p.id === Number(item.dataset.id)));
+    inputBuscaPaciente.removeAttribute('aria-activedescendant');
+    listaAutocomplete.replaceChildren(...resultados.map((paciente) => {
+      const item = document.createElement('div');
+      item.className = 'autocomplete__item';
+      item.id = 'opcao-paciente-' + paciente.id;
+      item.setAttribute('role', 'option');
+      item.setAttribute('aria-selected', 'false');
+      const nome = document.createElement('span');
+      nome.textContent = paciente.nome;
+      item.append(nome);
+      if (paciente.telefone) {
+        const telefone = document.createElement('small');
+        telefone.textContent = paciente.telefone;
+        item.append(telefone);
+      }
+      item.onclick = () => selecionarPaciente(paciente);
+      return item;
+    }));
+    listaAutocomplete.hidden = resultados.length === 0;
+    listaAutocomplete.scrollTop = 0;
+    inputBuscaPaciente.setAttribute('aria-expanded', String(!listaAutocomplete.hidden));
+    avisoAutocomplete.textContent = resultados.length === 0 ? 'Nenhum paciente encontrado.' : '';
+    if (correspondencias.length > resultados.length) {
+      avisoAutocomplete.textContent = 'Digite mais letras para refinar a busca.';
     }
-    listaAutocomplete.hidden = false;
-    posicionarFlutuante(inputBuscaPaciente, listaAutocomplete);
+    avisoAutocomplete.hidden = !avisoAutocomplete.textContent;
   }
 
   function selecionarPaciente(paciente) {
     inputPacienteId.value = paciente.id;
     inputBuscaPaciente.value = paciente.nome;
-    listaAutocomplete.hidden = true;
+    fecharListaPacientes();
   }
 
   function destacarItemPaciente() {
     const itens = [...listaAutocomplete.querySelectorAll('.autocomplete__item')];
-    itens.forEach((item, i) => item.classList.toggle('is-ativo', i === indiceAtivoPaciente));
-    itens[indiceAtivoPaciente]?.scrollIntoView({ block: 'nearest' });
+    itens.forEach((item, i) => {
+      item.classList.toggle('is-ativo', i === indiceAtivoPaciente);
+      item.setAttribute('aria-selected', String(i === indiceAtivoPaciente));
+    });
+    const ativo = itens[indiceAtivoPaciente];
+    if (ativo) {
+      inputBuscaPaciente.setAttribute('aria-activedescendant', ativo.id);
+      ativo.scrollIntoView({ block: 'nearest' });
+    }
   }
 
   inputBuscaPaciente.addEventListener('input', () => {
@@ -1357,6 +1391,12 @@ function abrirModalAgendamento(agendamento = null, horaSugerida = null, dataSuge
   inputBuscaPaciente.addEventListener('focus', () => renderizarListaPacientes(inputBuscaPaciente.value));
 
   inputBuscaPaciente.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && (!listaAutocomplete.hidden || !avisoAutocomplete.hidden)) {
+      e.stopPropagation();
+      fecharListaPacientes();
+      return;
+    }
+    if (e.key === 'ArrowDown' && listaAutocomplete.hidden) renderizarListaPacientes(inputBuscaPaciente.value);
     const itens = listaAutocomplete.querySelectorAll('.autocomplete__item');
     if (listaAutocomplete.hidden || itens.length === 0) return;
     if (e.key === 'ArrowDown') {
@@ -1367,19 +1407,15 @@ function abrirModalAgendamento(agendamento = null, horaSugerida = null, dataSuge
       e.preventDefault();
       indiceAtivoPaciente = Math.max(indiceAtivoPaciente - 1, 0);
       destacarItemPaciente();
-    } else if (e.key === 'Enter' && indiceAtivoPaciente >= 0) {
+    } else if (e.key === 'Enter') {
       e.preventDefault();
-      itens[indiceAtivoPaciente].click();
-    } else if (e.key === 'Escape') {
-      listaAutocomplete.hidden = true;
+      itens[indiceAtivoPaciente >= 0 ? indiceAtivoPaciente : itens.length === 1 ? 0 : -1]?.click();
     }
   });
 
   // impede que o clique num item feche a lista antes do onclick disparar
   listaAutocomplete.addEventListener('mousedown', (e) => e.preventDefault());
-  inputBuscaPaciente.addEventListener('blur', () => {
-    listaAutocomplete.hidden = true;
-  });
+  inputBuscaPaciente.addEventListener('blur', fecharListaPacientes);
 
   configurarDisponibilidade(form, '#input-hora-agendamento', '#lista-autocomplete-hora', agendamento);
   if (!dataBloqueada) {
@@ -1556,6 +1592,7 @@ async function listarEcarregarPacientes() {
       if (!confirm(`Excluir o paciente "${p.nome}"? Isso também remove os agendamentos dele.`)) return;
       try {
         await api('DELETE', `/api/pacientes/${p.id}`);
+        estado.pacientes = estado.pacientes.filter((paciente) => paciente.id !== p.id);
         listarEcarregarPacientes();
       } catch (err) {
         cartao.querySelector('.mensagem-erro')?.remove();
