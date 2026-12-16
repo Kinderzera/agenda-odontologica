@@ -33,7 +33,7 @@ async function criarSessao(usuario) {
 export async function usuarioDaSessao(token) {
   if (!token) return null;
   const linhas = await sql.query(
-    `SELECT u.id, u.usuario, u.nome, u.admin, u.pode_ver_fechamento,
+    `SELECT u.id, u.usuario, u.nome, u.admin, u.pode_ver_fechamento, u.tour_concluido,
             NOT u.admin AND u.precisa_trocar_senha AS precisa_trocar_senha
      FROM sessoes s
      JOIN usuarios u ON u.id = s.usuario_id
@@ -97,6 +97,7 @@ export async function login(req, res) {
     admin: registro.admin,
     pode_ver_fechamento: registro.pode_ver_fechamento,
     precisa_trocar_senha: sessao.precisaTrocarSenha,
+    tour_concluido: registro.tour_concluido,
   };
 }
 
@@ -122,7 +123,7 @@ export async function trocarSenha(req, res) {
        UPDATE usuarios SET salt = $2, senha_hash = $3, precisa_trocar_senha = false
        WHERE id = $1 AND NOT admin AND precisa_trocar_senha AND senha_hash = $4
          AND EXISTS (SELECT 1 FROM sessoes WHERE token = $5 AND usuario_id = $1 AND expira_em > now())
-       RETURNING id, usuario, nome, admin, pode_ver_fechamento, precisa_trocar_senha
+       RETURNING id, usuario, nome, admin, pode_ver_fechamento, precisa_trocar_senha, tour_concluido
      ), revogadas AS (
        DELETE FROM sessoes USING alterado WHERE sessoes.usuario_id = alterado.id
      ), nova_sessao AS (
@@ -146,4 +147,9 @@ export async function logout(req, res) {
 
 export function me(req, res) {
   res.body = req.usuario;
+}
+
+export async function concluirTour(req, res) {
+  await sql.query('UPDATE usuarios SET tour_concluido = true WHERE id = $1 AND NOT tour_concluido', [req.usuario.id]);
+  res.status = 204;
 }

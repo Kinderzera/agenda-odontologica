@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=13" />
+  <link rel="stylesheet" href="style.css?v=14" />
 </head>
 <body>
   <section id="tela-login" class="login">
@@ -111,6 +111,12 @@
           <img class="avatar-usuario" id="avatar-usuario" alt="" />
           <span id="nome-usuario"></span>
         </div>
+        <button type="button" id="btn-tour" class="btn-tour" title="Abrir tour guiado" aria-label="Ajuda: abrir tour guiado">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+               stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="9" /><path d="M9.4 9a2.6 2.6 0 1 1 4 2.2c-.9.6-1.4.9-1.4 2.2m0 2.6h.01" />
+          </svg>
+        </button>
         <button class="btn-sair" id="btn-sair" title="Sair" aria-label="Sair">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
             stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -125,6 +131,6 @@
 
   <div id="modal-root"></div>
 
-  <script src="frontend.js?v=13" type="module"></script>
+  <script src="frontend.js?v=14" type="module"></script>
 </body>
 </html>

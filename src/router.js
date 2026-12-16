@@ -10,6 +10,7 @@ const rotas = [
   { metodo: 'POST', padrao: /^\/api\/logout$/, fn: auth.logout, sessao: true },
   { metodo: 'GET', padrao: /^\/api\/me$/, fn: auth.me, sessao: true },
   { metodo: 'POST', padrao: /^\/api\/trocar-senha$/, fn: auth.trocarSenha, sessao: true },
+  { metodo: 'POST', padrao: /^\/api\/tour\/concluir$/, fn: auth.concluirTour },
 
   { metodo: 'GET', padrao: /^\/api\/profissionais$/, fn: api.listarProfissionais },
   { metodo: 'POST', padrao: /^\/api\/profissionais$/, fn: api.criarProfissional },

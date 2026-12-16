@@ -124,6 +124,7 @@ async function mostrarApp(usuario) {
   document.getElementById('tab-usuarios').hidden = !usuario.admin;
   await carregarBase();
   await render();
+  if (estado.usuario === usuario && usuario.tour_concluido === false) iniciarTour();
 }
 
 formLogin.addEventListener('submit', async (e) => {
@@ -198,6 +199,7 @@ async function sair() {
 
 document.getElementById('btn-sair').addEventListener('click', sair);
 document.getElementById('btn-sair-troca-senha').addEventListener('click', sair);
+document.getElementById('btn-tour').addEventListener('click', iniciarTour);
 
 // ---------- Bootstrap ----------
 
@@ -263,10 +265,11 @@ function abrirModal(tituloHtml, conteudoEl, opts = {}) {
   if (!modalRoot.firstElementChild) focoAntesDoModal = document.activeElement;
   appShell.inert = true;
   modalRoot.replaceChildren();
+  const solicitarFechamento = opts.aoFechar || fecharModal;
   const fundo = document.createElement('div');
   fundo.className = 'modal-fundo';
   fundo.addEventListener('click', (e) => {
-    if (e.target === fundo) fecharModal();
+    if (e.target === fundo && opts.fecharAoClicarFora !== false) solicitarFechamento();
   });
 
   const modal = document.createElement('div');
@@ -298,7 +301,7 @@ function abrirModal(tituloHtml, conteudoEl, opts = {}) {
   fechar.className = 'modal__fechar';
   fechar.setAttribute('aria-label', 'Fechar');
   fechar.innerHTML = '&times;';
-  fechar.onclick = fecharModal;
+  fechar.onclick = solicitarFechamento;
   cabecalho.appendChild(fechar);
 
   modal.appendChild(cabecalho);
@@ -313,7 +316,7 @@ function abrirModal(tituloHtml, conteudoEl, opts = {}) {
   fundo.appendChild(modal);
   modalRoot.appendChild(fundo);
   modal.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape') fecharModal();
+    if (e.key === 'Escape') solicitarFechamento();
     if (e.key !== 'Tab') return;
     const elementos = [...modal.querySelectorAll('button, input, select, textarea, a[href]')]
       .filter((el) => !el.disabled && el.getClientRects().length);
@@ -325,6 +328,148 @@ function abrirModal(tituloHtml, conteudoEl, opts = {}) {
     }
   });
   fechar.focus();
+  return modal;
+}
+
+const ETAPAS_TOUR = [
+  {
+    tela: 'agenda',
+    alvo: '[data-novo]',
+    titulo: 'Marque uma consulta',
+    texto: 'Em Novo agendamento, escolha o paciente, o profissional, o procedimento e a duração. Abra Ver agenda do dia para escolher um horário disponível.',
+  },
+  {
+    tela: 'agenda',
+    alvo: '.agenda-painel__topo',
+    titulo: 'Consulte a agenda do dia',
+    texto: 'Escolha um dia no calendário. Toque no telefone da consulta para ligar ou abra Gerenciar dia para remarcar o atendimento.',
+  },
+  {
+    tela: 'pacientes',
+    alvo: '.lista-topo--pacientes',
+    titulo: 'Encontre a ficha de um paciente',
+    texto: 'Busque pelo nome ou telefone. Em Ver ficha, você pode consultar os atendimentos anteriores, registrar um procedimento e anexar fotos.',
+  },
+  {
+    tela: 'profissionais',
+    alvo: '#btn-novo-profissional',
+    titulo: 'Veja os profissionais',
+    texto: 'Aqui ficam os profissionais cadastrados. Na agenda, use o filtro de profissional para ver somente os horários e as consultas daquela pessoa.',
+  },
+  {
+    tela: 'fechamento',
+    alvo: '.fechamento__periodo',
+    titulo: 'Confira o fechamento',
+    texto: 'Escolha o mês para acompanhar os valores dos atendimentos concluídos e os totais por profissional.',
+  },
+  {
+    tela: 'usuarios',
+    alvo: '#btn-novo-usuario',
+    titulo: 'Gerencie os acessos',
+    texto: 'Em Novo perfil, crie um login e escolha as permissões da pessoa. Perfis da equipe definem a própria senha no primeiro acesso.',
+  },
+];
+
+function iniciarTour() {
+  const usuario = estado.usuario;
+  if (!usuario || usuario.precisa_trocar_senha || modalRoot.firstElementChild) return;
+  const etapas = ETAPAS_TOUR.filter(({ tela }) => (
+    !document.querySelector(`.tabs__btn[data-view="${tela}"]`).hidden
+  ));
+  const telaAnterior = estado.view;
+  const rolagemAnterior = window.scrollY;
+  let indice = 0;
+  let alvo;
+  let navegando = false;
+  let encerrando = false;
+
+  const painel = document.createElement('div');
+  painel.className = 'tour';
+  painel.innerHTML = `
+    <p class="tour__instrucao" id="tour-instrucao" aria-live="polite"></p>
+    <div class="tour__acoes">
+      <button type="button" class="btn tour__pular" data-pular>Pular tour</button>
+      <div class="tour__navegacao">
+        <button type="button" class="btn" data-voltar>Voltar</button>
+        <button type="button" class="btn btn--primary" data-avancar>Próximo</button>
+      </div>
+    </div>`;
+
+  const tituloEtapa = (posicao) => `Etapa ${posicao + 1} de ${etapas.length}`;
+  const modal = abrirModal(etapas[0].titulo, painel, {
+    classe: 'modal--tour',
+    subtitulo: tituloEtapa(0),
+    aoFechar: encerrarTour,
+    fecharAoClicarFora: false,
+  });
+  modal.parentElement.classList.add('modal-fundo--tour');
+  modal.setAttribute('aria-describedby', 'tour-instrucao');
+  const titulo = modal.querySelector('.modal__titulo');
+  const progresso = modal.querySelector('.modal__subtitulo');
+  const instrucao = painel.querySelector('.tour__instrucao');
+  const voltar = painel.querySelector('[data-voltar]');
+  const avancar = painel.querySelector('[data-avancar]');
+  painel.querySelector('[data-pular]').onclick = encerrarTour;
+  voltar.onclick = () => mostrarEtapa(indice - 1);
+  avancar.onclick = () => indice === etapas.length - 1 ? encerrarTour() : mostrarEtapa(indice + 1);
+
+  async function mostrarEtapa(posicao) {
+    if (navegando || encerrando) return;
+    navegando = true;
+    const controleEmFoco = document.activeElement;
+    voltar.disabled = true;
+    avancar.disabled = true;
+    indice = posicao;
+    const etapa = etapas[indice];
+    titulo.textContent = etapa.titulo;
+    progresso.textContent = tituloEtapa(indice);
+    instrucao.textContent = etapa.texto;
+    voltar.hidden = indice === 0;
+    avancar.textContent = indice === etapas.length - 1 ? 'Concluir' : 'Próximo';
+    alvo?.classList.remove('tour-alvo');
+
+    if (estado.view !== etapa.tela) {
+      estado.view = etapa.tela;
+      atualizarNavegacao();
+      const renderizacao = render();
+      window.scrollTo(0, 0);
+      await renderizacao;
+    } else {
+      window.scrollTo(0, 0);
+    }
+    if (!modal.isConnected || encerrando) return;
+    alvo = app.querySelector(etapa.alvo);
+    alvo?.classList.add('tour-alvo');
+    voltar.disabled = false;
+    avancar.disabled = false;
+    if (controleEmFoco === avancar || controleEmFoco === voltar) {
+      (controleEmFoco.hidden ? avancar : controleEmFoco).focus({ preventScroll: true });
+    }
+    navegando = false;
+  }
+
+  async function encerrarTour() {
+    if (encerrando) return;
+    encerrando = true;
+    alvo?.classList.remove('tour-alvo');
+    fecharModal();
+
+    if (!usuario.tour_concluido) {
+      usuario.tour_concluido = true;
+      api('POST', '/api/tour/concluir').catch((err) => {
+        usuario.tour_concluido = false;
+        if (estado.usuario === usuario) app.prepend(elMensagemErro(err.message));
+      });
+    }
+    if (estado.view !== telaAnterior) {
+      estado.view = telaAnterior;
+      atualizarNavegacao();
+      await render();
+    }
+    if (estado.usuario === usuario) window.scrollTo(0, rolagemAnterior);
+  }
+
+  mostrarEtapa(0);
 }
 
 function elMensagemErro(texto) {
