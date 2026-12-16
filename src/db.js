@@ -39,6 +39,12 @@ await sql.query(`
 `);
 
 await sql.query(`
+  ALTER TABLE pacientes
+    ADD COLUMN IF NOT EXISTS cpf TEXT,
+    ADD COLUMN IF NOT EXISTS endereco TEXT
+`);
+
+await sql.query(`
   CREATE TABLE IF NOT EXISTS agendamentos (
     id SERIAL PRIMARY KEY,
     paciente_id INTEGER NOT NULL REFERENCES pacientes(id) ON DELETE CASCADE,
@@ -55,6 +61,70 @@ await sql.query(`
 `);
 
 await sql.query('CREATE INDEX IF NOT EXISTS idx_agendamentos_data ON agendamentos(data)');
+
+await sql.query(`
+  DO $ficha$
+  BEGIN
+    IF to_regclass('ficha_procedimentos') IS NOT NULL THEN
+      RETURN;
+    END IF;
+
+    PERFORM pg_advisory_xact_lock(381476209);
+    IF to_regclass('ficha_procedimentos') IS NOT NULL THEN
+      RETURN;
+    END IF;
+
+    LOCK TABLE agendamentos IN SHARE ROW EXCLUSIVE MODE;
+    CREATE TABLE ficha_procedimentos (
+      id SERIAL PRIMARY KEY,
+      paciente_id INTEGER NOT NULL CONSTRAINT ficha_paciente_fk REFERENCES pacientes(id) ON DELETE RESTRICT,
+      agendamento_id INTEGER REFERENCES agendamentos(id) ON DELETE SET NULL,
+      data TEXT NOT NULL,
+      procedimento TEXT NOT NULL,
+      profissional_nome TEXT,
+      observacoes TEXT,
+      UNIQUE (agendamento_id, paciente_id)
+    );
+
+    CREATE INDEX idx_ficha_procedimentos_paciente ON ficha_procedimentos (paciente_id, data DESC, id DESC);
+
+    CREATE TABLE ficha_fotos (
+      id SERIAL PRIMARY KEY,
+      procedimento_id INTEGER NOT NULL REFERENCES ficha_procedimentos(id) ON DELETE CASCADE,
+      nome TEXT NOT NULL,
+      mime TEXT NOT NULL CHECK (mime IN ('image/jpeg', 'image/png', 'image/webp')),
+      imagem BYTEA NOT NULL CHECK (octet_length(imagem) BETWEEN 1 AND 3145728)
+    );
+
+    CREATE INDEX idx_ficha_fotos_procedimento ON ficha_fotos (procedimento_id, id);
+
+    CREATE FUNCTION registrar_agendamento_na_ficha() RETURNS trigger LANGUAGE plpgsql AS $trigger$
+    BEGIN
+      IF NEW.status = 'concluido' THEN
+        INSERT INTO ficha_procedimentos (paciente_id, agendamento_id, data, procedimento, profissional_nome, observacoes)
+        SELECT NEW.paciente_id, NEW.id, NEW.data, COALESCE(NULLIF(btrim(NEW.procedimento), ''), 'Atendimento concluído'),
+               p.nome, NEW.observacoes
+        FROM profissionais p WHERE p.id = NEW.profissional_id
+        ON CONFLICT (agendamento_id, paciente_id) DO UPDATE SET
+          data = EXCLUDED.data, procedimento = EXCLUDED.procedimento,
+          profissional_nome = EXCLUDED.profissional_nome, observacoes = EXCLUDED.observacoes;
+      END IF;
+      RETURN NEW;
+    END;
+    $trigger$;
+
+    CREATE TRIGGER registrar_agendamento_na_ficha
+      AFTER INSERT OR UPDATE ON agendamentos
+      FOR EACH ROW EXECUTE FUNCTION registrar_agendamento_na_ficha();
+
+    INSERT INTO ficha_procedimentos (paciente_id, agendamento_id, data, procedimento, profissional_nome, observacoes)
+    SELECT a.paciente_id, a.id, a.data, COALESCE(NULLIF(btrim(a.procedimento), ''), 'Atendimento concluído'),
+           p.nome, a.observacoes
+    FROM agendamentos a JOIN profissionais p ON p.id = a.profissional_id
+    WHERE a.status = 'concluido';
+  END;
+  $ficha$;
+`);
 
 await sql.query(`
   CREATE TABLE IF NOT EXISTS bloqueios (

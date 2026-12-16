@@ -1530,22 +1530,192 @@ async function listarEcarregarPacientes() {
         </div>
       </div>
       <div class="cartao__acoes">
+        <button class="btn btn--sm btn--primary" data-acao="ficha">Ver ficha</button>
         <button class="btn btn--sm" data-acao="editar">Editar</button>
         <button class="btn btn--sm btn--perigo" data-acao="excluir">Excluir</button>
       </div>
     `;
-    cartao.querySelector('[data-acao="editar"]').onclick = () => abrirModalPaciente(p);
+    cartao.querySelector('[data-acao="ficha"]').onclick = () => abrirFichaPaciente(p);
+    cartao.querySelector('[data-acao="editar"]').onclick = async (e) => {
+      const botao = e.currentTarget;
+      botao.disabled = true;
+      cartao.querySelector('.mensagem-erro')?.remove();
+      try {
+        const paciente = await api('GET', `/api/pacientes/${p.id}`);
+        if (cartao.isConnected && !modalRoot.firstElementChild) {
+          botao.disabled = false;
+          abrirModalPaciente(paciente);
+        }
+      } catch (err) {
+        if (cartao.isConnected) cartao.querySelector('.cartao__info').append(elMensagemErro(err.message));
+      } finally {
+        botao.disabled = false;
+      }
+    };
     cartao.querySelector('[data-acao="excluir"]').onclick = async () => {
       if (!confirm(`Excluir o paciente "${p.nome}"? Isso também remove os agendamentos dele.`)) return;
-      await api('DELETE', `/api/pacientes/${p.id}`);
-      listarEcarregarPacientes();
+      try {
+        await api('DELETE', `/api/pacientes/${p.id}`);
+        listarEcarregarPacientes();
+      } catch (err) {
+        cartao.querySelector('.mensagem-erro')?.remove();
+        cartao.querySelector('.cartao__info').append(elMensagemErro(err.message));
+      }
     };
     lista.appendChild(cartao);
   }
 }
 
+const LIMITE_FOTO_FICHA = 3 * 1024 * 1024;
+const FORMATOS_FOTO_FICHA = ['image/jpeg', 'image/png', 'image/webp'];
+const CAMPO_FOTO_FICHA = `
+  <div class="campo">
+    <label>Foto do procedimento</label>
+    <input type="file" name="foto" accept="image/jpeg,image/png,image/webp" aria-describedby="ficha-formatos-foto" />
+    <small id="ficha-formatos-foto">JPG, PNG ou WebP · até 3 MB por foto</small>
+  </div>
+`;
+
+async function abrirFichaPaciente(paciente) {
+  const caminho = `/api/pacientes/${paciente.id}/ficha`;
+  const painel = document.createElement('div');
+  const carregando = document.createElement('p');
+  carregando.setAttribute('role', 'status');
+  carregando.textContent = 'Carregando histórico…';
+  painel.append(carregando);
+  abrirModal('Ficha do paciente', painel, {
+    classe: 'modal--ficha',
+    subtitulo: escapeHtml(paciente.nome),
+  });
+
+  try {
+    const ficha = await api('GET', caminho);
+    if (!painel.isConnected) return;
+    painel.innerHTML = `
+      <div class="ficha__topo">
+        <h3>Procedimentos realizados</h3>
+        <button type="button" class="btn btn--primary">+ Registrar procedimento</button>
+      </div>
+      <ol class="ficha__historico"></ol>
+    `;
+    painel.querySelector('button').onclick = () => abrirFormFicha(ficha.paciente);
+    const historico = painel.querySelector('ol');
+    if (ficha.procedimentos.length === 0) {
+      historico.replaceWith(criarVazio('Nenhum procedimento registrado neste histórico.'));
+      return;
+    }
+
+    for (const registro of ficha.procedimentos) {
+      const item = document.createElement('li');
+      const fotos = registro.fotos.map((foto) => `
+        <li><a href="${caminho}/${registro.id}/fotos/${foto.id}" target="_blank" rel="noopener noreferrer"
+          aria-label="${escapeHtml(foto.nome)} (abre em nova aba)">${escapeHtml(foto.nome)}</a></li>
+      `).join('');
+      item.className = 'ficha__registro';
+      item.innerHTML = `
+        <h4>${escapeHtml(registro.procedimento)}</h4>
+        <p class="ficha__data">
+          <time datetime="${escapeHtml(registro.data)}">${escapeHtml(formatarDataCurta(registro.data))}</time>
+          ${registro.profissional_nome ? ' · ' + escapeHtml(registro.profissional_nome) : ''}
+        </p>
+        ${registro.observacoes ? `<p class="ficha__observacoes">${escapeHtml(registro.observacoes)}</p>` : ''}
+        ${fotos ? `<ul class="ficha__fotos" aria-label="Fotos do procedimento">${fotos}</ul>` : ''}
+        <button type="button" class="btn btn--sm" aria-label="Anexar foto a ${escapeHtml(registro.procedimento)}">+ Anexar foto</button>
+      `;
+      item.querySelector('button').onclick = () => abrirFormFicha(ficha.paciente, registro);
+      historico.append(item);
+    }
+  } catch (err) {
+    if (painel.isConnected) painel.replaceChildren(elMensagemErro(err.message));
+  }
+}
+
+async function lerFotoFicha(arquivo) {
+  if (!FORMATOS_FOTO_FICHA.includes(arquivo.type)) throw new Error('Selecione uma foto JPG, PNG ou WebP.');
+  if (arquivo.size > LIMITE_FOTO_FICHA) throw new Error('A foto pode ter até 3 MB.');
+  if (!arquivo.size) throw new Error('O arquivo selecionado está vazio.');
+
+  const leitor = new FileReader();
+  const dados = await new Promise((resolve, reject) => {
+    leitor.onload = () => resolve(leitor.result);
+    leitor.onerror = () => reject(new Error('Não foi possível ler a foto selecionada.'));
+    leitor.readAsDataURL(arquivo);
+  });
+  return { nome: arquivo.name, mime: arquivo.type, imagem: dados.split(',', 2)[1] };
+}
+
+function abrirFormFicha(paciente, registro = null) {
+  const form = document.createElement('form');
+  form.innerHTML = `
+    ${registro ? '' : `
+      <div class="campo">
+        <label>Procedimento realizado</label>
+        <input type="text" name="procedimento" maxlength="200" required />
+      </div>
+      <div class="linha-campos">
+        <div class="campo">
+          <label>Data do procedimento</label>
+          <input type="date" name="data" value="${paraISO(new Date())}" required />
+        </div>
+        <div class="campo">
+          <label>Profissional (opcional)</label>
+          <input type="text" name="profissional" maxlength="200" />
+        </div>
+      </div>
+      <div class="campo">
+        <label>Observações (opcional)</label>
+        <textarea name="observacoes" maxlength="5000"></textarea>
+      </div>
+    `}
+    ${CAMPO_FOTO_FICHA}
+    <div class="modal__acoes">
+      <button type="button" class="btn" data-voltar>Voltar à ficha</button>
+      <button type="submit" class="btn btn--primary">${registro ? 'Salvar foto' : 'Salvar procedimento'}</button>
+    </div>
+  `;
+  form.elements.foto.required = Boolean(registro);
+  abrirModal(registro ? 'Anexar foto' : 'Registrar procedimento', form, {
+    classe: 'modal--formulario',
+    subtitulo: escapeHtml(registro ? `${paciente.nome} · ${registro.procedimento}` : paciente.nome),
+  });
+  form.querySelector('[data-voltar]').onclick = () => abrirFichaPaciente(paciente);
+
+  form.onsubmit = async (e) => {
+    e.preventDefault();
+    const enviar = form.querySelector('[type=submit]');
+    const voltar = form.querySelector('[data-voltar]');
+    if (enviar.disabled) return;
+    form.querySelector('.mensagem-erro')?.remove();
+    enviar.disabled = true;
+    voltar.disabled = true;
+    enviar.textContent = 'Salvando…';
+
+    try {
+      const campos = new FormData(form);
+      const arquivo = campos.get('foto');
+      campos.delete('foto');
+      const foto = arquivo.name ? await lerFotoFicha(arquivo) : undefined;
+      if (!form.isConnected) return;
+      const caminho = `/api/pacientes/${paciente.id}/ficha`;
+      if (registro) {
+        await api('POST', `${caminho}/${registro.id}/fotos`, foto);
+      } else {
+        await api('POST', caminho, { ...Object.fromEntries(campos), foto });
+      }
+      if (form.isConnected) abrirFichaPaciente(paciente);
+    } catch (err) {
+      if (form.isConnected) form.prepend(elMensagemErro(err.message));
+    } finally {
+      enviar.disabled = false;
+      voltar.disabled = false;
+      enviar.textContent = registro ? 'Salvar foto' : 'Salvar procedimento';
+    }
+  };
+}
+
 function abrirModalPaciente(paciente = null, aoSalvar = null) {
   const editando = !!paciente;
+  const cpf = (paciente?.cpf || '').replace(/^(\d{3})(\d{3})(\d{3})(\d{2})$/, '$1.$2.$3-$4');
   const form = document.createElement('form');
   form.innerHTML = `
     <div class="campo">
@@ -1562,9 +1732,21 @@ function abrirModalPaciente(paciente = null, aoSalvar = null) {
         <input type="date" name="data_nascimento" value="${paciente?.data_nascimento || ''}" />
       </div>
     </div>
+    <div class="linha-campos">
+      <div class="campo">
+        <label>E-mail</label>
+        <input type="email" name="email" value="${escapeHtml(paciente?.email || '')}" />
+      </div>
+      <div class="campo">
+        <label>CPF</label>
+        <input type="text" name="cpf" inputmode="numeric" maxlength="14"
+          placeholder="000.000.000-00" value="${escapeHtml(cpf)}" />
+      </div>
+    </div>
     <div class="campo">
-      <label>E-mail</label>
-      <input type="email" name="email" value="${escapeHtml(paciente?.email || '')}" />
+      <label>Endereço</label>
+      <textarea name="endereco" maxlength="500" autocomplete="street-address"
+        placeholder="Rua, número, complemento, bairro, cidade, UF e CEP">${escapeHtml(paciente?.endereco || '')}</textarea>
     </div>
     <div class="linha-campos">
       <div class="campo">

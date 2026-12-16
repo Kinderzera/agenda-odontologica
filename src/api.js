@@ -97,18 +97,35 @@ export async function removerProfissional(req, res, params) {
 
 // ---------- Pacientes ----------
 
+const COLUNAS_LISTA_PACIENTES =
+  'id, nome, telefone, email, data_nascimento, observacoes, tipo_atendimento, convenio_nome, criado_em';
+
+function normalizarCpf(cpf) {
+  if (typeof cpf !== 'string') return undefined;
+  const valor = cpf.trim();
+  if (!valor) return null;
+  if (!/^(?:\d{11}|\d{3}\.\d{3}\.\d{3}-\d{2})$/.test(valor)) return undefined;
+  return valor.replace(/\D/g, '');
+}
+
+function normalizarEndereco(endereco) {
+  if (typeof endereco !== 'string' || endereco.length > 500) return undefined;
+  return endereco.trim() || null;
+}
+
 export async function listarPacientes(req, res, params, query) {
   const busca = (query.busca ?? '').trim();
   if (busca) {
-    res.body = await sql.query('SELECT * FROM pacientes WHERE nome ILIKE $1 OR telefone ILIKE $1 ORDER BY nome', [
+    res.body = await sql.query(`SELECT ${COLUNAS_LISTA_PACIENTES} FROM pacientes WHERE nome ILIKE $1 OR telefone ILIKE $1 ORDER BY nome`, [
       `%${busca}%`,
     ]);
   } else {
-    res.body = await sql.query('SELECT * FROM pacientes ORDER BY nome');
+    res.body = await sql.query(`SELECT ${COLUNAS_LISTA_PACIENTES} FROM pacientes ORDER BY nome`);
   }
 }
 
 export async function obterPaciente(req, res, params) {
+  res.headers = { 'Cache-Control': 'private, no-store' };
   const paciente = (await sql.query('SELECT * FROM pacientes WHERE id = $1', [Number(params.id)]))[0];
   if (!paciente) return erro(res, 404, 'Paciente não encontrado.');
   res.body = paciente;
@@ -119,15 +136,21 @@ export async function criarPaciente(req, res) {
     nome,
     telefone = '',
     email = '',
+    cpf = '',
+    endereco = '',
     data_nascimento = '',
     observacoes = '',
     tipo_atendimento = 'particular',
     convenio_nome = '',
   } = req.json ?? {};
   if (!nome || !nome.trim()) return erro(res, 400, 'Nome é obrigatório.');
+  const cpfNormalizado = normalizarCpf(cpf);
+  const enderecoNormalizado = normalizarEndereco(endereco);
+  if (cpfNormalizado === undefined) return erro(res, 400, 'Informe o CPF com 11 dígitos.');
+  if (enderecoNormalizado === undefined) return erro(res, 400, 'O endereço pode ter até 500 caracteres.');
   const linhas = await sql.query(
-    `INSERT INTO pacientes (nome, telefone, email, data_nascimento, observacoes, tipo_atendimento, convenio_nome)
-     VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING *`,
+    `INSERT INTO pacientes (nome, telefone, email, data_nascimento, observacoes, tipo_atendimento, convenio_nome, cpf, endereco)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING *`,
     [
       nome.trim(),
       telefone,
@@ -136,6 +159,8 @@ export async function criarPaciente(req, res) {
       observacoes,
       tipo_atendimento,
       tipo_atendimento === 'convenio' ? convenio_nome : '',
+      cpfNormalizado,
+      enderecoNormalizado,
     ]
   );
   res.status = 201;
@@ -148,10 +173,14 @@ export async function atualizarPaciente(req, res, params) {
   if (!existente) return erro(res, 404, 'Paciente não encontrado.');
   const dados = req.json ?? {};
   const tipoAtendimento = dados.tipo_atendimento ?? existente.tipo_atendimento;
+  const cpf = dados.cpf === undefined ? existente.cpf : normalizarCpf(dados.cpf);
+  const endereco = dados.endereco === undefined ? existente.endereco : normalizarEndereco(dados.endereco);
+  if (cpf === undefined) return erro(res, 400, 'Informe o CPF com 11 dígitos.');
+  if (endereco === undefined) return erro(res, 400, 'O endereço pode ter até 500 caracteres.');
   const linhas = await sql.query(
     `UPDATE pacientes SET nome = $1, telefone = $2, email = $3, data_nascimento = $4, observacoes = $5,
-       tipo_atendimento = $6, convenio_nome = $7
-     WHERE id = $8 RETURNING *`,
+       tipo_atendimento = $6, convenio_nome = $7, cpf = $8, endereco = $9
+     WHERE id = $10 RETURNING *`,
     [
       dados.nome ?? existente.nome,
       dados.telefone ?? existente.telefone,
@@ -160,6 +189,8 @@ export async function atualizarPaciente(req, res, params) {
       dados.observacoes ?? existente.observacoes,
       tipoAtendimento,
       tipoAtendimento === 'convenio' ? dados.convenio_nome ?? existente.convenio_nome : '',
+      cpf,
+      endereco,
       id,
     ]
   );
@@ -168,9 +199,16 @@ export async function atualizarPaciente(req, res, params) {
 
 export async function removerPaciente(req, res, params) {
   const id = Number(params.id);
-  const existente = (await sql.query('SELECT id FROM pacientes WHERE id = $1', [id]))[0];
-  if (!existente) return erro(res, 404, 'Paciente não encontrado.');
-  await sql.query('DELETE FROM pacientes WHERE id = $1', [id]);
+  let removidos;
+  try {
+    removidos = await sql.query('DELETE FROM pacientes WHERE id = $1 RETURNING id', [id]);
+  } catch (e) {
+    if (e.constraint === 'ficha_paciente_fk') {
+      return erro(res, 409, 'O paciente tem procedimentos na ficha. A exclusão está bloqueada para preservar o histórico.');
+    }
+    throw e;
+  }
+  if (removidos.length === 0) return erro(res, 404, 'Paciente não encontrado.');
   res.status = 204;
 }
 

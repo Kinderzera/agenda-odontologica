@@ -1220,6 +1220,44 @@ textarea:focus-visible {
 
 .modal--formulario { max-width: 560px; }
 
+/* ================= FICHA DO PACIENTE ================= */
+
+.modal--ficha { max-width: 720px; }
+
+.ficha__topo {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+}
+
+.ficha__topo h3 { margin: 0; font-size: 1rem; }
+
+.ficha__historico {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  gap: 10px;
+}
+
+.ficha__registro {
+  background: var(--card);
+  border: 1px solid var(--borda);
+  border-radius: var(--raio);
+  padding: 14px;
+  overflow-wrap: anywhere;
+}
+
+.ficha__registro h4 { margin: 0 0 6px; }
+.ficha__data { margin: 0 0 12px; color: var(--texto-suave); font-size: .875rem; }
+.ficha__observacoes { margin: 0 0 12px; white-space: pre-wrap; }
+.ficha__fotos { padding-left: 20px; margin: 0 0 12px; }
+.ficha__fotos a { color: var(--azul-claro); }
+#ficha-formatos-foto { display: block; color: var(--texto-suave); margin-top: 5px; }
+
 .modal__acoes {
   display: flex;
   gap: 10px;

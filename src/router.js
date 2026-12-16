@@ -1,5 +1,8 @@
 import * as api from './api.js';
 import * as auth from './auth.js';
+import * as ficha from './ficha.js';
+
+const LIMITE_CORPO_FICHA = 4 * 1024 * 1024 + 64 * 1024;
 
 const rotasPublicas = [{ metodo: 'POST', padrao: /^\/api\/login$/, fn: auth.login }];
 
@@ -18,6 +21,11 @@ const rotas = [
   { metodo: 'PUT', padrao: /^\/api\/pacientes\/(?<id>\d+)$/, fn: api.atualizarPaciente },
   { metodo: 'DELETE', padrao: /^\/api\/pacientes\/(?<id>\d+)$/, fn: api.removerPaciente },
 
+  { metodo: 'GET', padrao: /^\/api\/pacientes\/(?<id>\d+)\/ficha$/, fn: ficha.obterFicha, ficha: true },
+  { metodo: 'POST', padrao: /^\/api\/pacientes\/(?<id>\d+)\/ficha$/, fn: ficha.registrarProcedimento, ficha: true },
+  { metodo: 'POST', padrao: /^\/api\/pacientes\/(?<id>\d+)\/ficha\/(?<procedimento>\d+)\/fotos$/, fn: ficha.anexarFoto, ficha: true },
+  { metodo: 'GET', padrao: /^\/api\/pacientes\/(?<id>\d+)\/ficha\/(?<procedimento>\d+)\/fotos\/(?<foto>\d+)$/, fn: ficha.obterFoto, ficha: true },
+
   { metodo: 'GET', padrao: /^\/api\/agendamentos$/, fn: api.listarAgendamentos },
   { metodo: 'POST', padrao: /^\/api\/agendamentos$/, fn: api.criarAgendamento },
   { metodo: 'PUT', padrao: /^\/api\/agendamentos\/(?<id>\d+)$/, fn: api.atualizarAgendamento },
@@ -35,12 +43,13 @@ const rotas = [
   { metodo: 'DELETE', padrao: /^\/api\/usuarios\/(?<id>\d+)$/, fn: api.removerUsuario, admin: true },
 ];
 
-async function lerCorpo(req) {
+async function lerCorpo(req, limite = Infinity) {
   // No Vercel, a runtime Node já entrega req.body pronto (parseado a partir
   // do JSON enviado). Localmente (http.createServer puro) isso não existe
   // ainda, então lemos o stream cru — as duas formas precisam funcionar.
   if (req.body !== undefined) {
-    if (typeof req.body === 'string') {
+    if (typeof req.body === 'string' || Buffer.isBuffer(req.body)) {
+      if (Buffer.byteLength(req.body) > limite) return null;
       try {
         return JSON.parse(req.body);
       } catch {
@@ -51,7 +60,15 @@ async function lerCorpo(req) {
   }
 
   const partes = [];
-  for await (const chunk of req) partes.push(chunk);
+  let tamanho = 0;
+  for await (const chunk of req.iterator({ destroyOnReturn: false })) {
+    tamanho += chunk.length;
+    if (tamanho > limite) {
+      req.resume();
+      return null;
+    }
+    partes.push(chunk);
+  }
   if (partes.length === 0) return undefined;
   try {
     return JSON.parse(Buffer.concat(partes).toString('utf8'));
@@ -77,14 +94,16 @@ export async function tratarRequisicao(req, res) {
   const params = match.groups || {};
   const query = Object.fromEntries(url.searchParams);
 
-  const reqCtx = { json: ['POST', 'PUT', 'PATCH'].includes(req.method) ? await lerCorpo(req) : undefined };
+  const reqCtx = {};
   const resCtx = { status: 200, body: null, cookies: undefined };
+  const headers = { 'Content-Type': 'application/json; charset=utf-8' };
+  if (rota.ficha) headers['Cache-Control'] = 'private, no-store';
 
   if (!rotaPublica) {
     const token = auth.obterCookie(req, auth.NOME_COOKIE);
     const usuario = await auth.usuarioDaSessao(token);
     if (!usuario) {
-      res.writeHead(401, { 'Content-Type': 'application/json; charset=utf-8' });
+      res.writeHead(401, headers);
       return res.end(JSON.stringify({ erro: 'Não autenticado.' }));
     }
     if (rota.admin && !usuario.admin) {
@@ -96,15 +115,27 @@ export async function tratarRequisicao(req, res) {
   }
 
   try {
-    await rota.fn(reqCtx, resCtx, params, query);
+    if (['POST', 'PUT', 'PATCH'].includes(req.method)) {
+      reqCtx.json = await lerCorpo(req, rota.ficha ? LIMITE_CORPO_FICHA : Infinity);
+    }
+    if (rota.ficha && reqCtx.json === null) {
+      resCtx.status = 400;
+      resCtx.body = { erro: 'Envie um registro válido com foto de até 3 MB.' };
+    } else if (rota.ficha && Object.values(params).some((id) => Number(id) < 1 || Number(id) > 2147483647)) {
+      resCtx.status = 404;
+      resCtx.body = { erro: 'Registro não encontrado.' };
+    } else {
+      await rota.fn(reqCtx, resCtx, params, query);
+    }
   } catch (e) {
-    console.error(e);
+    if (rota.ficha) console.error('Erro na ficha do paciente:', e.code ?? e.name);
+    else console.error(e);
     resCtx.status = 500;
     resCtx.body = { erro: 'Erro interno do servidor.' };
   }
 
-  const headers = { 'Content-Type': 'application/json; charset=utf-8' };
+  Object.assign(headers, resCtx.headers);
   if (resCtx.cookies) headers['Set-Cookie'] = resCtx.cookies;
   res.writeHead(resCtx.status, headers);
-  res.end(resCtx.body === null ? '' : JSON.stringify(resCtx.body));
+  res.end(Buffer.isBuffer(resCtx.body) ? resCtx.body : resCtx.body === null ? '' : JSON.stringify(resCtx.body));
 }
