@@ -1719,11 +1719,11 @@ function abrirModalProfissional(profissional = null) {
 // ================= USUÁRIOS (admin) =================
 
 async function renderUsuarios() {
-  abrirPagina('Usuários', 'Gerencie as contas e permissões da equipe.');
+  abrirPagina('Cadastro de contas', 'Gerencie os acessos da equipe.');
 
   const topo = document.createElement('div');
   topo.className = 'lista-topo';
-  topo.innerHTML = `<div></div><button class="btn btn--primary" id="btn-novo-usuario">+ Novo usuário</button>`;
+  topo.innerHTML = `<div></div><button class="btn btn--primary" id="btn-novo-usuario">+ Nova conta</button>`;
   app.appendChild(topo);
   topo.querySelector('#btn-novo-usuario').onclick = () => abrirModalUsuario();
 
@@ -1747,8 +1747,7 @@ async function renderUsuarios() {
         <div class="cartao__info">
           <div class="cartao__titulo">
             ${escapeHtml(u.nome)}
-            ${u.admin ? '<span class="badge badge-confirmado">Admin</span>' : ''}
-            ${u.pode_ver_fechamento ? '<span class="badge badge-concluido">Vê fechamento</span>' : ''}
+            <span class="badge ${u.admin ? 'badge-confirmado' : 'badge-concluido'}">${rotuloPerfilConta(u)}</span>
           </div>
           <div class="cartao__sub">Login: ${escapeHtml(u.usuario)}${ehVoceMesmo ? ' · você' : ''}</div>
         </div>
@@ -1775,9 +1774,23 @@ async function renderUsuarios() {
   }
 }
 
+function perfilConta(usuario) {
+  if (usuario?.admin) return 'admin';
+  return usuario?.pode_ver_fechamento ? 'fechamento' : 'recepcao';
+}
+
+function rotuloPerfilConta(usuario) {
+  return {
+    admin: 'Administrador',
+    fechamento: 'Com Fechamento',
+    recepcao: 'Recepção',
+  }[perfilConta(usuario)];
+}
+
 function abrirModalUsuario(usuario = null) {
   const editando = !!usuario;
   const ehVoceMesmo = editando && usuario.id === estado.usuario.id;
+  const perfil = perfilConta(usuario);
   const form = document.createElement('form');
   form.innerHTML = `
     <div class="campo">
@@ -1792,17 +1805,13 @@ function abrirModalUsuario(usuario = null) {
       <label>${editando ? 'Nova senha (deixe em branco para manter a atual)' : 'Senha'}</label>
       <input type="password" name="senha" ${editando ? '' : 'required'} minlength="6" placeholder="Mínimo 6 caracteres" autocomplete="new-password" />
     </div>
-    <div class="campo campo-checkbox">
-      <label>
-        <input type="checkbox" name="admin" ${usuario?.admin ? 'checked' : ''} ${ehVoceMesmo ? 'disabled title="Você não pode remover seu próprio acesso de administrador."' : ''} />
-        Administrador (acesso total, inclusive esta tela)
-      </label>
-    </div>
-    <div class="campo campo-checkbox">
-      <label>
-        <input type="checkbox" name="pode_ver_fechamento" ${usuario?.pode_ver_fechamento ? 'checked' : ''} />
-        Pode ver a aba Fechamento
-      </label>
+    <div class="campo">
+      <label for="perfil-conta">Perfil de acesso</label>
+      <select id="perfil-conta" name="perfil" ${ehVoceMesmo ? 'disabled' : ''}>
+        <option value="recepcao" ${perfil === 'recepcao' ? 'selected' : ''}>Recepção (sem Fechamento)</option>
+        <option value="fechamento" ${perfil === 'fechamento' ? 'selected' : ''}>Equipe com acesso ao Fechamento</option>
+        <option value="admin" ${perfil === 'admin' ? 'selected' : ''}>Administrador</option>
+      </select>
     </div>
     <div class="modal__acoes">
       <button type="button" class="btn" id="btn-cancelar-modal">Fechar</button>
@@ -1810,7 +1819,7 @@ function abrirModalUsuario(usuario = null) {
     </div>
   `;
 
-  abrirModal(editando ? 'Editar usuário' : 'Novo usuário', form, { classe: 'modal--formulario' });
+  abrirModal(editando ? 'Editar conta' : 'Nova conta', form, { classe: 'modal--formulario' });
   form.querySelector('#btn-cancelar-modal').onclick = fecharModal;
 
   form.onsubmit = async (e) => {
@@ -1822,9 +1831,8 @@ function abrirModalUsuario(usuario = null) {
     const dados = {
       nome: fd.get('nome'),
       usuario: fd.get('usuario'),
-      // checkbox desabilitado (você mesmo) não entra no FormData — mantém admin true nesse caso
-      admin: ehVoceMesmo ? true : fd.get('admin') === 'on',
-      pode_ver_fechamento: fd.get('pode_ver_fechamento') === 'on',
+      admin: ehVoceMesmo || fd.get('perfil') === 'admin',
+      pode_ver_fechamento: ehVoceMesmo ? usuario.pode_ver_fechamento : fd.get('perfil') === 'fechamento',
     };
     const senha = fd.get('senha');
     if (senha) dados.senha = senha;
@@ -1851,123 +1859,117 @@ function abrirModalUsuario(usuario = null) {
 // ================= FECHAMENTO (admin) =================
 
 async function renderFechamento() {
-  abrirPagina('Fechamento', 'Confira o total dos atendimentos concluídos no mês.');
+  abrirPagina('Fechamento', 'Valores lançados nos atendimentos concluídos.');
 
-  const nav = document.createElement('div');
-  nav.className = 'agenda__nav';
-  nav.innerHTML = `
-    <div class="agenda__data">Fechamento — ${nomeMesAno(estado.fechamentoData)}</div>
-    <div class="agenda__nav-btns">
-      <button class="btn" id="btn-fech-anterior">‹ Mês anterior</button>
-      <button class="btn" id="btn-fech-hoje">Este mês</button>
-      <button class="btn" id="btn-fech-proximo">Próximo mês ›</button>
-    </div>
+  const tela = document.createElement('div');
+  tela.className = 'fechamento';
+  tela.innerHTML = `
+    <nav class="fechamento__periodo" aria-label="Mês do fechamento">
+      <div>
+        <span class="fechamento__rotulo">Período</span>
+        <h2 data-fechamento-mes aria-live="polite"></h2>
+      </div>
+      <div class="fechamento__navegacao">
+        <button type="button" class="btn" data-mes="-1" aria-label="Mês anterior"><span aria-hidden="true">‹</span></button>
+        <button type="button" class="btn" data-mes="atual">Este mês</button>
+        <button type="button" class="btn" data-mes="1" aria-label="Próximo mês"><span aria-hidden="true">›</span></button>
+      </div>
+    </nav>
+    <div class="fechamento__painel"></div>
   `;
-  app.appendChild(nav);
-  nav.querySelector('#btn-fech-anterior').onclick = () => {
-    estado.fechamentoData = new Date(estado.fechamentoData.getFullYear(), estado.fechamentoData.getMonth() - 1, 1);
-    renderFechamento();
-  };
-  nav.querySelector('#btn-fech-proximo').onclick = () => {
-    estado.fechamentoData = new Date(estado.fechamentoData.getFullYear(), estado.fechamentoData.getMonth() + 1, 1);
-    renderFechamento();
-  };
-  nav.querySelector('#btn-fech-hoje').onclick = () => {
-    estado.fechamentoData = new Date();
-    renderFechamento();
-  };
+  app.appendChild(tela);
+  const mes = tela.querySelector('[data-fechamento-mes]');
+  const painel = tela.querySelector('.fechamento__painel');
 
-  const primeiro = new Date(estado.fechamentoData.getFullYear(), estado.fechamentoData.getMonth(), 1);
-  const ultimo = new Date(estado.fechamentoData.getFullYear(), estado.fechamentoData.getMonth() + 1, 0);
-
-  let dados;
-  try {
-    dados = await api('GET', `/api/fechamento?inicio=${paraISO(primeiro)}&fim=${paraISO(ultimo)}`);
-  } catch (err) {
-    app.appendChild(elMensagemErro(err.message));
-    return;
+  for (const botao of tela.querySelectorAll('[data-mes]')) {
+    botao.onclick = () => {
+      const atual = estado.fechamentoData;
+      estado.fechamentoData = botao.dataset.mes === 'atual'
+        ? new Date()
+        : new Date(atual.getFullYear(), atual.getMonth() + Number(botao.dataset.mes), 1);
+      carregarMes();
+    };
   }
 
-  const { itens, resumo } = dados;
+  async function carregarMes() {
+    const data = estado.fechamentoData;
+    const primeiro = new Date(data.getFullYear(), data.getMonth(), 1);
+    const ultimo = new Date(data.getFullYear(), data.getMonth() + 1, 0);
+    mes.textContent = nomeMesAno(data);
 
-  const cards = document.createElement('div');
-  cards.className = 'fechamento__resumo';
-  cards.innerHTML = `
-    <div class="resumo-card resumo-card--destaque">
-      <div class="resumo-card__rotulo">Total do mês</div>
-      <div class="resumo-card__valor">${formatarMoeda(resumo.totalGeral)}</div>
-    </div>
-    <div class="resumo-card">
-      <div class="resumo-card__rotulo">Particular</div>
-      <div class="resumo-card__valor">${formatarMoeda(resumo.totalParticular)}</div>
-    </div>
-    <div class="resumo-card">
-      <div class="resumo-card__rotulo">Convênio</div>
-      <div class="resumo-card__valor">${formatarMoeda(resumo.totalConvenio)}</div>
-    </div>
-    <div class="resumo-card">
-      <div class="resumo-card__rotulo">Atendimentos concluídos</div>
-      <div class="resumo-card__valor">${resumo.quantidade}</div>
-    </div>
-  `;
-  app.appendChild(cards);
+    const carregando = document.createElement('p');
+    carregando.className = 'vazio';
+    carregando.setAttribute('role', 'status');
+    carregando.textContent = 'Carregando fechamento…';
+    painel.replaceChildren(carregando);
 
-  if (resumo.porProfissional.length > 1) {
-    const porProf = document.createElement('div');
-    porProf.className = 'fechamento__profissionais';
-    porProf.innerHTML = resumo.porProfissional
-      .map(
-        (p) => `
-        <div class="fechamento__prof-item">
-          <span class="chip-dot" style="background:${p.profissional_cor}"></span>
-          <span class="fechamento__prof-nome">${escapeHtml(p.profissional_nome)}</span>
-          <span class="fechamento__prof-valor">${formatarMoeda(p.total)} · ${p.quantidade} atend.</span>
-        </div>`
-      )
-      .join('');
-    app.appendChild(porProf);
+    let dados;
+    try {
+      dados = await api('GET', `/api/fechamento?inicio=${paraISO(primeiro)}&fim=${paraISO(ultimo)}`);
+    } catch (err) {
+      if (carregando.isConnected) painel.replaceChildren(elMensagemErro(err.message));
+      return;
+    }
+    if (carregando.isConnected) painel.innerHTML = conteudoFechamento(dados);
   }
 
-  if (itens.length === 0) {
-    app.appendChild(criarVazio('Nenhum atendimento concluído neste mês.'));
-    return;
-  }
+  await carregarMes();
+}
 
-  const tabelaWrap = document.createElement('div');
-  tabelaWrap.className = 'fechamento__tabela-wrap';
-  const tabela = document.createElement('table');
-  tabela.className = 'fechamento__tabela';
-  tabela.innerHTML = `
-    <thead>
-      <tr>
-        <th>Data</th>
-        <th>Paciente</th>
-        <th>Procedimento</th>
-        <th>Profissional</th>
-        <th>Tipo</th>
-        <th>Valor</th>
-      </tr>
-    </thead>
-    <tbody>
-      ${itens
-        .map((item) => {
-          const dataFormatada = new Date(item.data + 'T00:00:00').toLocaleDateString('pt-BR');
-          const ehConvenio = item.paciente_tipo_atendimento === 'convenio';
-          return `
-          <tr>
-            <td>${dataFormatada} ${item.hora_inicio.slice(0, 5)}</td>
-            <td>${escapeHtml(item.paciente_nome)}</td>
-            <td>${escapeHtml(item.procedimento || '-')}</td>
-            <td>${escapeHtml(item.profissional_nome)}</td>
-            <td>${ehConvenio ? 'Convênio' : 'Particular'}</td>
-            <td>${formatarMoeda(item.valor)}</td>
-          </tr>`;
-        })
-        .join('')}
-    </tbody>
+function conteudoFechamento({ itens, resumo }) {
+  const profissionais = resumo.porProfissional.map((p) => `
+    <li>
+      <div>
+        <strong>${escapeHtml(p.profissional_nome)}</strong>
+        <small>${p.quantidade} ${p.quantidade === 1 ? 'atendimento' : 'atendimentos'}</small>
+      </div>
+      <strong class="fechamento__valor">${formatarMoeda(p.total)}</strong>
+    </li>
+  `).join('');
+  const atendimentos = [...itens].reverse().map((item) => {
+    const hora = item.hora_inicio.slice(0, 5);
+    const tipo = item.paciente_tipo_atendimento === 'convenio' ? 'Convênio' : 'Particular';
+    return `
+      <li class="fechamento__atendimento">
+        <div>
+          <strong>${escapeHtml(item.paciente_nome)}</strong>
+          <small>${escapeHtml(item.procedimento || 'Sem procedimento informado')}</small>
+          <small>${escapeHtml(item.profissional_nome)}</small>
+        </div>
+        <div class="fechamento__atendimento-data">
+          <time datetime="${item.data}T${hora}">${formatarDataCurta(item.data)} · ${hora}</time>
+          <small>${tipo}</small>
+        </div>
+        <strong class="fechamento__valor">${formatarMoeda(item.valor)}</strong>
+      </li>
+    `;
+  }).join('');
+
+  return `
+    <div class="fechamento__resumo">
+      <div class="fechamento__total">
+        <h2>Total registrado no mês</h2>
+        <strong class="fechamento__total-valor">${formatarMoeda(resumo.totalGeral)}</strong>
+        <p>${resumo.quantidade} ${resumo.quantidade === 1 ? 'atendimento concluído' : 'atendimentos concluídos'}</p>
+      </div>
+      <dl class="fechamento__tipos">
+        <div><dt>Particular</dt><dd>${formatarMoeda(resumo.totalParticular)}</dd></div>
+        <div><dt>Convênio</dt><dd>${formatarMoeda(resumo.totalConvenio)}</dd></div>
+      </dl>
+    </div>
+    ${atendimentos ? `
+      <div class="fechamento__detalhes">
+        <section class="fechamento__secao" aria-labelledby="fechamento-atendimentos">
+          <h2 id="fechamento-atendimentos">Atendimentos concluídos</h2>
+          <ul class="fechamento__lista" role="list">${atendimentos}</ul>
+        </section>
+        <section class="fechamento__secao" aria-labelledby="fechamento-profissionais">
+          <h2 id="fechamento-profissionais">Por profissional</h2>
+          <ul class="fechamento__lista" role="list">${profissionais}</ul>
+        </section>
+      </div>
+    ` : '<p class="vazio">Nenhum atendimento concluído neste mês.</p>'}
   `;
-  tabelaWrap.appendChild(tabela);
-  app.appendChild(tabelaWrap);
 }
 
 // ---------- Utils ----------

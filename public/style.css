@@ -608,101 +608,163 @@ textarea:focus-visible {
 
 /* ---------- Fechamento ---------- */
 
-.fechamento__resumo {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
-  gap: 12px;
-  margin-bottom: 20px;
+.fechamento {
+  max-width: 1160px;
 }
 
-.resumo-card {
-  background: linear-gradient(180deg, var(--card) 0%, var(--painel) 140%);
+.fechamento__periodo {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 14px 16px;
+  margin-bottom: 14px;
+  background: var(--card);
   border: 1px solid var(--borda);
   border-radius: var(--raio);
-  padding: 18px;
-  box-shadow: var(--sombra-suave);
 }
 
-.resumo-card--destaque {
-  border-color: rgba(44, 181, 222, 0.5);
-  background: linear-gradient(160deg, rgba(44, 181, 222, 0.14), var(--card) 65%);
-  box-shadow: 0 8px 26px rgba(44, 181, 222, 0.12);
-}
-
-.resumo-card__rotulo {
-  font-size: 11.5px;
+.fechamento__rotulo {
+  display: block;
   color: var(--texto-suave);
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  margin-bottom: 10px;
+  font-size: 13px;
+  font-weight: 650;
 }
 
-.resumo-card__valor {
+.fechamento h2 {
+  margin: 0;
+  font-size: 18px;
+  line-height: 1.3;
+}
+
+.fechamento__navegacao {
+  display: flex;
+  gap: 6px;
+}
+
+.fechamento__navegacao .btn {
+  min-width: 44px;
+  min-height: 44px;
+}
+
+.fechamento__navegacao .btn span {
   font-size: 24px;
-  font-weight: 800;
-  letter-spacing: -0.02em;
+  line-height: 1;
+}
+
+.fechamento__resumo,
+.fechamento__detalhes {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  gap: 14px;
+  margin-bottom: 18px;
+}
+
+.fechamento__total {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 8px;
+  padding: clamp(20px, 4vw, 34px);
+  border-radius: var(--raio);
+  background: #235c48;
   color: #fff;
 }
 
-.resumo-card--destaque .resumo-card__valor { color: var(--azul-claro); }
+.fechamento__total h2 { font-size: 16px; font-weight: 650; }
 
-.fechamento__profissionais {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  margin-bottom: 20px;
+.fechamento__total-valor {
+  font-size: clamp(31px, 5vw, 58px);
+  font-weight: 750;
+  line-height: 1.08;
+  letter-spacing: -.045em;
+  overflow-wrap: anywhere;
 }
 
-.fechamento__prof-item {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  background: var(--card);
-  border: 1px solid var(--borda);
-  border-radius: 10px;
-  padding: 11px 14px;
+.fechamento__total p {
+  margin: 0;
+  color: #d6ece2;
   font-size: 14px;
 }
 
-.fechamento__prof-nome { font-weight: 700; flex: 1; }
-.fechamento__prof-valor { color: var(--texto-suave); font-size: 13px; font-weight: 600; }
+.fechamento__tipos {
+  margin: 0;
+  display: grid;
+  gap: 10px;
+}
 
-.fechamento__tabela-wrap {
-  background: var(--card);
+.fechamento__tipos > div,
+.fechamento__secao {
+  min-width: 0;
+  padding: 16px;
   border: 1px solid var(--borda);
   border-radius: var(--raio);
-  overflow-x: auto;
-  box-shadow: var(--sombra-suave);
+  background: var(--card);
 }
 
-.fechamento__tabela {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 13px;
-  white-space: nowrap;
-}
-
-.fechamento__tabela th {
-  text-align: left;
-  padding: 13px 14px;
+.fechamento__tipos dt {
   color: var(--texto-suave);
-  font-size: 11px;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  border-bottom: 1px solid var(--borda);
-  background: var(--painel);
+  font-size: 14px;
 }
 
-.fechamento__tabela td {
-  padding: 12px 14px;
-  border-bottom: 1px solid var(--borda);
-  color: var(--texto);
+.fechamento__tipos dd {
+  margin: 4px 0 0;
+  font-size: clamp(17px, 2.4vw, 24px);
+  font-weight: 750;
+  overflow-wrap: anywhere;
 }
 
-.fechamento__tabela tbody tr { transition: background 0.12s; }
-.fechamento__tabela tbody tr:hover td { background: rgba(255, 255, 255, 0.02); }
-.fechamento__tabela tr:last-child td { border-bottom: none; }
+.fechamento__detalhes { align-items: start; }
+
+.fechamento__lista {
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.fechamento__lista li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 8px 12px;
+  padding: 12px 0;
+  border-top: 1px solid var(--borda);
+  overflow-wrap: anywhere;
+}
+
+.fechamento__lista .fechamento__atendimento {
+  grid-template-columns: minmax(0, 1fr) auto auto;
+}
+
+.fechamento__lista li:last-child { padding-bottom: 0; }
+
+.fechamento__lista small,
+.fechamento__lista time {
+  display: block;
+  color: var(--texto-suave);
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.fechamento__valor,
+.fechamento__tipos dd,
+.fechamento__total-valor { font-variant-numeric: tabular-nums; }
+
+.fechamento__valor { text-align: right; }
+
+@media (max-width: 960px) {
+  .fechamento__detalhes { grid-template-columns: minmax(0, 1fr); }
+}
+
+@media (max-width: 620px) {
+  .fechamento__resumo { grid-template-columns: minmax(0, 1fr); }
+  .fechamento__tipos { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .fechamento__lista .fechamento__atendimento { grid-template-columns: minmax(0, 1fr) minmax(0, auto); }
+  .fechamento__atendimento-data { grid-row: 2; grid-column: 1 / -1; }
+  .fechamento__atendimento-data small { display: inline; }
+  .fechamento__atendimento-data time { display: inline; margin-right: 8px; }
+}
 
 .vazio {
   text-align: center;
@@ -1482,7 +1544,7 @@ textarea:focus-visible {
 .badge-cancelado { color: #8b3947; background: #fcedf0; border-color: #f1d4db; }
 .badge-faltou { color: #765014; background: #fbf1dd; border-color: #efdfbc; }
 .campo input, .campo select, .campo textarea, .lista-topo input { background: #fff; border-color: var(--borda-forte); color: var(--texto); }
-.modal__titulo, .date-picker__mes, .resumo-card__valor, .cartao__titulo, .dia-detalhe__paciente, .aviso-bloqueio__texto strong, .fechamento__tabela strong { color: var(--texto); }
+.modal__titulo, .date-picker__mes, .cartao__titulo, .dia-detalhe__paciente, .aviso-bloqueio__texto strong { color: var(--texto); }
 .aviso-bloqueio__texto, .mensagem-erro { color: var(--vermelho); }
 .date-picker__dia--selecionado { color: #fff; }
 .horarios-disponiveis { margin: 3px 0 0; min-height: 21px; font-size: 12px; color: var(--texto-suave); }
