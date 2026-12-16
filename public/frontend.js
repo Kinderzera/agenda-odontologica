@@ -12,7 +12,11 @@ async function api(metodo, caminho, corpo) {
   }
   if (resp.status === 204) return null;
   const dados = await resp.json().catch(() => null);
-  if (!resp.ok) throw new Error(dados?.erro || 'Erro inesperado.');
+  if (!resp.ok) {
+    const erro = new Error(dados?.erro || 'Erro inesperado.');
+    erro.status = resp.status;
+    throw erro;
+  }
   return dados;
 }
 
@@ -772,7 +776,7 @@ function abrirModalRemarcar(agendamento) {
   });
 
   form.querySelector('#btn-cancelar-remarcar').onclick = fecharModal;
-  configurarDisponibilidade(form, agendamento);
+  const atualizarHorarios = configurarDisponibilidade(form, agendamento);
   configurarSeletorData(
     form.querySelector('#texto-data-remarcar'),
     form.querySelector('#input-data-remarcar'),
@@ -797,7 +801,7 @@ function abrirModalRemarcar(agendamento) {
       fecharModal();
       renderAgenda();
     } catch (err) {
-      form.prepend(elMensagemErro(err.message));
+      mostrarErroAgendamento(form, err, atualizarHorarios);
     } finally {
       enviar.disabled = false;
     }
@@ -1187,6 +1191,15 @@ function configurarDisponibilidade(form, agendamento) {
     if (['data', 'profissional_id', 'duracao_min'].includes(e.target.name)) consultar();
   });
   consultar();
+  return consultar;
+}
+
+function mostrarErroAgendamento(form, erro, atualizarHorarios) {
+  if (!form.isConnected) return;
+  const aviso = elMensagemErro(erro.message);
+  form.prepend(aviso);
+  aviso.scrollIntoView({ block: 'nearest' });
+  if (erro.status === 409) atualizarHorarios();
 }
 
 function escapeHtml(str) {
@@ -1500,7 +1513,7 @@ function abrirModalAgendamento(agendamento = null, horaSugerida = null, dataSuge
   listaAutocomplete.addEventListener('mousedown', (e) => e.preventDefault());
   inputBuscaPaciente.addEventListener('blur', fecharListaPacientes);
 
-  configurarDisponibilidade(form, agendamento);
+  const atualizarHorarios = configurarDisponibilidade(form, agendamento);
   if (!dataBloqueada) {
     configurarSeletorData(
       form.querySelector('#texto-data-agendamento'),
@@ -1566,7 +1579,7 @@ function abrirModalAgendamento(agendamento = null, horaSugerida = null, dataSuge
       fecharModal();
       renderAgenda();
     } catch (err) {
-      form.prepend(elMensagemErro(err.message));
+      mostrarErroAgendamento(form, err, atualizarHorarios);
     } finally {
       enviar.disabled = false;
     }

@@ -63,6 +63,62 @@ await sql.query(`
 await sql.query('CREATE INDEX IF NOT EXISTS idx_agendamentos_data ON agendamentos(data)');
 
 await sql.query(`
+  DO $agenda$
+  BEGIN
+    PERFORM pg_advisory_xact_lock(381476210);
+    IF EXISTS (
+      SELECT 1 FROM pg_trigger
+      WHERE tgrelid = 'agendamentos'::regclass AND tgname = 'evitar_conflito_de_agendamentos'
+    ) THEN
+      RETURN;
+    END IF;
+
+    CREATE FUNCTION evitar_conflito_de_agendamentos() RETURNS trigger LANGUAGE plpgsql VOLATILE AS $trigger$
+    DECLARE
+      inicio NUMERIC;
+      fim NUMERIC;
+      conflito TEXT;
+    BEGIN
+      IF NEW.status = 'cancelado' THEN
+        RETURN NEW;
+      END IF;
+
+      IF TG_OP = 'UPDATE' AND OLD.status <> 'cancelado'
+        AND (OLD.paciente_id, OLD.profissional_id, OLD.data, OLD.hora_inicio, OLD.duracao_min)
+          IS NOT DISTINCT FROM (NEW.paciente_id, NEW.profissional_id, NEW.data, NEW.hora_inicio, NEW.duracao_min) THEN
+        RETURN NEW;
+      END IF;
+
+      -- A consulta de uma função VOLATILE vê a reserva que acabou de liberar este lock.
+      PERFORM pg_advisory_xact_lock(NEW.profissional_id, hashtext(NEW.data));
+      inicio := EXTRACT(EPOCH FROM NEW.hora_inicio::time);
+      fim := inicio + NEW.duracao_min * 60;
+
+      SELECT a.hora_inicio INTO conflito
+      FROM agendamentos a
+      WHERE a.profissional_id = NEW.profissional_id AND a.data = NEW.data
+        AND a.status <> 'cancelado' AND a.id <> NEW.id
+        AND EXTRACT(EPOCH FROM a.hora_inicio::time) < fim
+        AND inicio < EXTRACT(EPOCH FROM a.hora_inicio::time) + a.duracao_min * 60
+      ORDER BY a.hora_inicio
+      LIMIT 1;
+
+      IF FOUND THEN
+        RAISE EXCEPTION 'Horário ocupado: já existe um agendamento às % para este profissional.', left(conflito, 5)
+          USING ERRCODE = 'exclusion_violation', CONSTRAINT = 'agendamentos_sem_conflito';
+      END IF;
+      RETURN NEW;
+    END;
+    $trigger$;
+
+    CREATE TRIGGER evitar_conflito_de_agendamentos
+      BEFORE INSERT OR UPDATE ON agendamentos
+      FOR EACH ROW EXECUTE FUNCTION evitar_conflito_de_agendamentos();
+  END;
+  $agenda$;
+`);
+
+await sql.query(`
   DO $ficha$
   BEGIN
     IF to_regclass('ficha_procedimentos') IS NOT NULL THEN

@@ -11,14 +11,6 @@ function minutos(hora) {
   return h * 60 + m;
 }
 
-function agendamentosConflitam(a, b) {
-  const inicioA = minutos(a.hora_inicio);
-  const fimA = inicioA + Number(a.duracao_min);
-  const inicioB = minutos(b.hora_inicio);
-  const fimB = inicioB + Number(b.duracao_min);
-  return inicioA < fimB && inicioB < fimA;
-}
-
 // o Postgres devolve NUMERIC como string (evita perder precisão) — o
 // front-end espera number, então normalizamos aqui antes de responder.
 function comValorNumerico(linha) {
@@ -26,19 +18,21 @@ function comValorNumerico(linha) {
   return { ...linha, valor: Number(linha.valor) };
 }
 
-async function checarConflito({ id, profissional_id, data, hora_inicio, duracao_min }) {
-  const doDia = await sql.query(
-    `SELECT * FROM agendamentos
-     WHERE data = $1 AND profissional_id = $2 AND status != 'cancelado' AND id != $3`,
-    [data, profissional_id, id ?? -1]
-  );
-  const novo = { hora_inicio, duracao_min };
-  return doDia.find((ag) => agendamentosConflitam(ag, novo));
+async function gravarAgendamento(res, consulta, valores) {
+  try {
+    return await sql.query(consulta, valores);
+  } catch (e) {
+    if (e.code !== '23P01' || e.constraint !== 'agendamentos_sem_conflito') throw e;
+    erro(res, 409, e.message);
+    return null;
+  }
 }
 
-function ehFimDeSemana(data) {
-  const diaSemana = new Date(`${data}T00:00:00`).getDay();
-  return diaSemana === 0 || diaSemana === 6;
+function validarDataAgendamento(data) {
+  if (typeof data !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(data)) return 'Informe uma data válida.';
+  const dia = new Date(data + 'T12:00:00Z');
+  if (!Number.isFinite(dia.getTime()) || dia.toISOString().slice(0, 10) !== data) return 'Informe uma data válida.';
+  if ([0, 6].includes(dia.getUTCDay())) return 'A clínica não atende aos sábados e domingos.';
 }
 
 const ABERTURA_MIN = minutos('09:00');
@@ -264,9 +258,8 @@ export async function criarAgendamento(req, res) {
     return erro(res, 400, 'paciente_id, profissional_id, data e hora_inicio são obrigatórios.');
   }
 
-  if (ehFimDeSemana(data)) {
-    return erro(res, 400, 'A clínica não atende aos sábados e domingos.');
-  }
+  const erroData = validarDataAgendamento(data);
+  if (erroData) return erro(res, 400, erroData);
 
   const erroHorario = validarHorarioAgendamento(hora_inicio, duracao_min);
   if (erroHorario) return erro(res, 400, erroHorario);
@@ -276,21 +269,14 @@ export async function criarAgendamento(req, res) {
     return erro(res, 409, `Este profissional está com o dia ${data} bloqueado${bloqueio.motivo ? ` (${bloqueio.motivo})` : ''}.`);
   }
 
-  const conflito = await checarConflito({ profissional_id, data, hora_inicio, duracao_min });
-  if (conflito) {
-    return erro(
-      res,
-      409,
-      `Conflito de horário: já existe um agendamento das ${conflito.hora_inicio} para este profissional.`
-    );
-  }
-
-  const inseridos = await sql.query(
+  const inseridos = await gravarAgendamento(
+    res,
     `INSERT INTO agendamentos
       (paciente_id, profissional_id, data, hora_inicio, duracao_min, procedimento, valor, observacoes, status)
      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING id`,
     [paciente_id, profissional_id, data, hora_inicio, duracao_min, procedimento, valor, observacoes, status]
   );
+  if (!inseridos) return;
 
   res.status = 201;
   res.body = comValorNumerico((await sql.query(`${SELECT_AGENDAMENTO_JOIN} WHERE a.id = $1`, [inseridos[0].id]))[0]);
@@ -325,9 +311,8 @@ export async function atualizarAgendamento(req, res, params) {
     }
 
     if (remarcado || reativado) {
-      if (ehFimDeSemana(candidato.data)) {
-        return erro(res, 400, 'A clínica não atende aos sábados e domingos.');
-      }
+      const erroData = validarDataAgendamento(candidato.data);
+      if (erroData) return erro(res, 400, erroData);
 
       const bloqueio = await checarBloqueio(candidato.profissional_id, candidato.data);
       if (bloqueio) {
@@ -338,22 +323,14 @@ export async function atualizarAgendamento(req, res, params) {
         );
       }
     }
-
-    const conflito = await checarConflito(candidato);
-    if (conflito) {
-      return erro(
-        res,
-        409,
-        `Conflito de horário: já existe um agendamento das ${conflito.hora_inicio} para este profissional.`
-      );
-    }
   }
 
-  await sql.query(
+  const alterados = await gravarAgendamento(
+    res,
     `UPDATE agendamentos SET
        paciente_id = $1, profissional_id = $2, data = $3, hora_inicio = $4, duracao_min = $5,
        procedimento = $6, valor = $7, observacoes = $8, status = $9
-     WHERE id = $10`,
+     WHERE id = $10 RETURNING id`,
     [
       candidato.paciente_id,
       candidato.profissional_id,
@@ -367,6 +344,8 @@ export async function atualizarAgendamento(req, res, params) {
       id,
     ]
   );
+  if (!alterados) return;
+  if (!alterados.length) return erro(res, 404, 'Agendamento não encontrado.');
 
   res.body = comValorNumerico((await sql.query(`${SELECT_AGENDAMENTO_JOIN} WHERE a.id = $1`, [id]))[0]);
 }
