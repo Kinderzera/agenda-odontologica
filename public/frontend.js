@@ -22,6 +22,7 @@ const estado = {
   view: 'agenda',
   modoAgenda: window.matchMedia('(max-width: 700px)').matches ? 'dia' : 'semana',
   filtroStatus: '',
+  filtrosAgendaAbertos: false,
   data: new Date(),
   profissionais: [],
   pacientes: [],
@@ -73,6 +74,7 @@ function mostrarLogin() {
   estado.buscaPaciente = '';
   estado.filtroProfissionalId = null;
   estado.filtroStatus = '';
+  estado.filtrosAgendaAbertos = false;
   estado.view = 'agenda';
   atualizarNavegacao();
   fecharModal();
@@ -143,10 +145,11 @@ const modalRoot = document.getElementById('modal-root');
 
 document.getElementById('tabs').addEventListener('click', (e) => {
   const btn = e.target.closest('.tabs__btn');
-  if (!btn) return;
+  if (!btn || btn.hidden) return;
   estado.view = btn.dataset.view;
   atualizarNavegacao();
   render();
+  window.scrollTo(0, 0);
 });
 
 function atualizarNavegacao() {
@@ -190,12 +193,14 @@ let focoAntesDoModal;
 
 function fecharModal() {
   modalRoot.replaceChildren();
+  appShell.inert = false;
   focoAntesDoModal?.focus();
   focoAntesDoModal = null;
 }
 
 function abrirModal(tituloHtml, conteudoEl, opts = {}) {
   if (!modalRoot.firstElementChild) focoAntesDoModal = document.activeElement;
+  appShell.inert = true;
   modalRoot.replaceChildren();
   const fundo = document.createElement('div');
   fundo.className = 'modal-fundo';
@@ -396,11 +401,15 @@ async function renderAgenda() {
             </div>
             <h2>${periodo}</h2><button type="button" class="btn" data-hoje>Hoje</button>
           </div>
-          <div class="agenda-modos" role="group" aria-label="Visualização">
-            ${Object.entries(MODOS_AGENDA).map(([modo, titulo]) => `<button type="button" data-modo="${modo}" aria-pressed="${estado.modoAgenda === modo}">${titulo}</button>`).join('')}
+          <div class="agenda-controles">
+            <div class="agenda-modos" role="group" aria-label="Visualização">
+              ${Object.entries(MODOS_AGENDA).map(([modo, titulo]) => `<button type="button" data-modo="${modo}" aria-pressed="${estado.modoAgenda === modo}">${titulo}</button>`).join('')}
+            </div>
+            <button type="button" class="btn agenda-filtros__alternar" aria-label="Filtros da agenda"
+                    aria-controls="agenda-filtros" aria-expanded="${estado.filtrosAgendaAbertos}">${icone('filter')}</button>
           </div>
         </div>
-        <div class="agenda-filtros">
+        <div id="agenda-filtros" class="agenda-filtros">
           <label>${icone('filter')} <select aria-label="Profissional" data-profissional><option value="">Profissionais</option>
             ${estado.profissionais.map((p) => `<option value="${p.id}">${escapeHtml(p.nome)}</option>`).join('')}</select></label>
           <select aria-label="Status" data-status><option value="">Status: todos</option>
@@ -421,6 +430,11 @@ async function renderAgenda() {
   const status = painel.querySelector('[data-status]');
   profissional.value = estado.filtroProfissionalId ?? '';
   status.value = estado.filtroStatus;
+  const alternarFiltros = painel.querySelector('.agenda-filtros__alternar');
+  alternarFiltros.onclick = () => {
+    estado.filtrosAgendaAbertos = !estado.filtrosAgendaAbertos;
+    alternarFiltros.setAttribute('aria-expanded', String(estado.filtrosAgendaAbertos));
+  };
   painel.querySelector('[data-novo]').disabled = !estado.profissionais.length;
   painel.querySelector('[data-novo]').onclick = () => novoAgendamento();
   painel.querySelector('[data-hoje]').onclick = () => { estado.data = new Date(); renderAgenda(); };
@@ -1510,10 +1524,11 @@ async function renderPacientes() {
   abrirPagina('Pacientes', 'Consulte e atualize os cadastros da clínica.');
 
   const topo = document.createElement('div');
-  topo.className = 'lista-topo';
+  topo.className = 'lista-topo lista-topo--pacientes';
   topo.innerHTML = `
-    <input type="search" id="busca-paciente" placeholder="Buscar por nome ou telefone..." value="${escapeHtml(estado.buscaPaciente)}" />
-    <button class="btn btn--primary" id="btn-novo-paciente">+ Novo paciente</button>
+    <input type="search" id="busca-paciente" aria-label="Buscar pacientes por nome ou telefone"
+           placeholder="Buscar por nome ou telefone" value="${escapeHtml(estado.buscaPaciente)}" />
+    <button class="btn btn--primary" id="btn-novo-paciente">${icone('plus')} Novo paciente</button>
   `;
   app.appendChild(topo);
 
@@ -1553,7 +1568,7 @@ async function listarEcarregarPacientes() {
 
   for (const p of pacientes) {
     const cartao = document.createElement('div');
-    cartao.className = 'cartao';
+    cartao.className = 'cartao cartao--paciente';
     const ehConvenio = p.tipo_atendimento === 'convenio';
     cartao.innerHTML = `
       <div class="cartao__info">
@@ -1607,10 +1622,23 @@ async function listarEcarregarPacientes() {
 const LIMITE_FOTO_FICHA = 3 * 1024 * 1024;
 const FORMATOS_FOTO_FICHA = ['image/jpeg', 'image/png', 'image/webp'];
 const CAMPO_FOTO_FICHA = `
-  <div class="campo">
-    <label>Foto do procedimento</label>
-    <input type="file" name="foto" accept="image/jpeg,image/png,image/webp" aria-describedby="ficha-formatos-foto" />
-    <small id="ficha-formatos-foto">JPG, PNG ou WebP · até 3 MB por foto</small>
+  <div class="campo ficha-foto">
+    <label for="ficha-arquivo">Foto do procedimento <small data-foto-opcional>(opcional)</small></label>
+    <div class="ficha-foto__seletor">
+      <input id="ficha-arquivo" type="file" name="foto" accept="image/jpeg,image/png,image/webp"
+             aria-describedby="ficha-formatos-foto" />
+      <div class="ficha-foto__icone" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M4 6h4l2-2h4l2 2h4a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2Z"/>
+          <circle cx="12" cy="13" r="3.5"/>
+        </svg>
+      </div>
+      <div>
+        <strong>Selecionar foto</strong>
+        <small id="ficha-formatos-foto">JPG, PNG ou WebP · até 3 MB</small>
+      </div>
+    </div>
+    <p class="ficha-foto__arquivo" role="status" hidden></p>
   </div>
 `;
 
@@ -1684,6 +1712,7 @@ async function lerFotoFicha(arquivo) {
 
 function abrirFormFicha(paciente, registro = null) {
   const form = document.createElement('form');
+  form.className = 'ficha-formulario';
   form.innerHTML = `
     ${registro ? '' : `
       <div class="campo">
@@ -1711,7 +1740,15 @@ function abrirFormFicha(paciente, registro = null) {
       <button type="submit" class="btn btn--primary">${registro ? 'Salvar foto' : 'Salvar procedimento'}</button>
     </div>
   `;
-  form.elements.foto.required = Boolean(registro);
+  const campoFoto = form.elements.foto;
+  campoFoto.required = Boolean(registro);
+  form.querySelector('[data-foto-opcional]').hidden = Boolean(registro);
+  const nomeFoto = form.querySelector('.ficha-foto__arquivo');
+  campoFoto.onchange = () => {
+    const arquivo = campoFoto.files[0];
+    nomeFoto.textContent = arquivo?.name || '';
+    nomeFoto.hidden = !arquivo;
+  };
   abrirModal(registro ? 'Anexar foto' : 'Registrar procedimento', form, {
     classe: 'modal--formulario',
     subtitulo: escapeHtml(registro ? `${paciente.nome} · ${registro.procedimento}` : paciente.nome),
@@ -1940,11 +1977,12 @@ function abrirModalProfissional(profissional = null) {
 // ================= USUÁRIOS (admin) =================
 
 async function renderUsuarios() {
-  abrirPagina('Cadastro de contas', 'Gerencie os acessos da equipe.');
+  if (!estado.usuario?.admin) return;
+  abrirPagina('Perfis de acesso', 'Crie logins e defina as permissões da equipe.');
 
   const topo = document.createElement('div');
   topo.className = 'lista-topo';
-  topo.innerHTML = `<div></div><button class="btn btn--primary" id="btn-novo-usuario">+ Nova conta</button>`;
+  topo.innerHTML = `<button class="btn btn--primary" id="btn-novo-usuario">${icone('plus')} Novo perfil</button>`;
   app.appendChild(topo);
   topo.querySelector('#btn-novo-usuario').onclick = () => abrirModalUsuario();
 
@@ -2040,7 +2078,7 @@ function abrirModalUsuario(usuario = null) {
     </div>
   `;
 
-  abrirModal(editando ? 'Editar conta' : 'Nova conta', form, { classe: 'modal--formulario' });
+  abrirModal(editando ? 'Editar perfil' : 'Novo perfil', form, { classe: 'modal--formulario' });
   form.querySelector('#btn-cancelar-modal').onclick = fecharModal;
 
   form.onsubmit = async (e) => {
