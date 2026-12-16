@@ -717,35 +717,15 @@ function abrirModalDiaDetalhe(dataISO, agendamentosDoDia, bloqueiosDoDia = []) {
 function abrirModalRemarcar(agendamento) {
   const form = document.createElement('form');
   form.innerHTML = `
-    <div class="linha-campos">
-      <div class="campo">
-        <label>Nova data</label>
-        <div class="autocomplete" id="seletor-data-remarcar">
-          <input type="text" id="texto-data-remarcar" value="${formatarDataCurta(agendamento.data)}" readonly required />
-          <input type="hidden" name="data" id="input-data-remarcar" value="${agendamento.data}" />
-          <div class="date-picker" id="calendario-data-remarcar" hidden></div>
-        </div>
-      </div>
-      <div class="campo">
-        <label>Novo horário</label>
-        <div class="autocomplete" id="autocomplete-hora-remarcar">
-          <input
-            type="text"
-            name="hora_inicio"
-            id="input-hora-remarcar"
-            placeholder="Ex: 14:00"
-            inputmode="numeric"
-            maxlength="5"
-            pattern="([01][0-9]|2[0-3]):[0-5][0-9]"
-            title="Use o formato HH:MM"
-            autocomplete="off"
-            value="${agendamento.hora_inicio.slice(0, 5)}"
-            required
-          />
-          <div class="autocomplete__lista" id="lista-hora-remarcar" hidden></div>
-        </div>
+    <div class="campo">
+      <label>Nova data</label>
+      <div class="autocomplete" id="seletor-data-remarcar">
+        <input type="text" id="texto-data-remarcar" value="${formatarDataCurta(agendamento.data)}" readonly required />
+        <input type="hidden" name="data" id="input-data-remarcar" value="${agendamento.data}" />
+        <div class="date-picker" id="calendario-data-remarcar" hidden></div>
       </div>
     </div>
+    ${campoHorario('input-hora-remarcar', 'Novo horário', agendamento.hora_inicio.slice(0, 5))}
     <div class="modal__acoes">
       <button type="button" class="btn" id="btn-cancelar-remarcar">Cancelar</button>
       <button type="submit" class="btn btn--primary">Confirmar remarcação</button>
@@ -758,7 +738,7 @@ function abrirModalRemarcar(agendamento) {
   });
 
   form.querySelector('#btn-cancelar-remarcar').onclick = fecharModal;
-  configurarDisponibilidade(form, '#input-hora-remarcar', '#lista-hora-remarcar', agendamento);
+  configurarDisponibilidade(form, agendamento);
   configurarSeletorData(
     form.querySelector('#texto-data-remarcar'),
     form.querySelector('#input-data-remarcar'),
@@ -865,17 +845,21 @@ function normalizarBusca(str) {
   return (str || '').toLowerCase().normalize('NFD').replace(/\p{Diacritic}/gu, '');
 }
 
-function gerarHorariosPadrao(passoMin = 15, inicio = '09:00', fim = '17:30') {
-  const [h0, m0] = inicio.split(':').map(Number);
-  const [h1, m1] = fim.split(':').map(Number);
-  const lista = [];
-  for (let min = h0 * 60 + m0; min <= h1 * 60 + m1; min += passoMin) {
-    lista.push(`${String(Math.floor(min / 60)).padStart(2, '0')}:${String(min % 60).padStart(2, '0')}`);
-  }
-  return lista;
+function minutosDoHorario(horario) {
+  const [hora, minuto] = horario.split(':').map(Number);
+  return hora * 60 + minuto;
 }
 
-const HORARIOS_PADRAO = gerarHorariosPadrao();
+function horarioDosMinutos(minutos) {
+  const hora = String(Math.floor(minutos / 60)).padStart(2, '0');
+  return hora + ':' + String(minutos % 60).padStart(2, '0');
+}
+
+const INICIO_EXPEDIENTE = minutosDoHorario('09:00');
+const FIM_EXPEDIENTE = minutosDoHorario('17:30');
+const HORARIOS_EXPEDIENTE = Array.from({ length: (FIM_EXPEDIENTE - INICIO_EXPEDIENTE) / 15 },
+  (_, i) => INICIO_EXPEDIENTE + i * 15);
+const HORARIOS_AGENDA_DIA = HORARIOS_EXPEDIENTE.filter((minutos) => minutos % 30 === 0);
 
 const DIAS_SEMANA_MINI = ['D', 'S', 'T', 'Q', 'Q', 'S', 'S'];
 
@@ -968,80 +952,107 @@ function configurarSeletorData(inputTexto, inputOculto, calendario, { bloquearFi
   });
 }
 
-function configurarSeletorHora(inputHora, listaHoras, obterHorarios) {
-  let indiceAtivo = -1;
-
-  function renderizarLista(filtro) {
-    const termo = (filtro || '').replace(/[^0-9:]/g, '');
-    const horarios = obterHorarios();
-    const resultados = termo ? horarios.filter((h) => h.startsWith(termo)) : horarios;
-
-    indiceAtivo = -1;
-    listaHoras.innerHTML =
-      resultados.length === 0
-        ? '<div class="autocomplete__vazio">Nenhum horário encontrado.</div>'
-        : resultados.map((h) => `<div class="autocomplete__item">${h}</div>`).join('');
-
-    const itens = listaHoras.querySelectorAll('.autocomplete__item');
-    itens.forEach((item, i) => {
-      item.onclick = () => {
-        inputHora.value = resultados[i];
-        listaHoras.hidden = true;
-      };
-    });
-    listaHoras.hidden = false;
-    posicionarFlutuante(inputHora, listaHoras);
-  }
-
-  function destacar() {
-    const itens = [...listaHoras.querySelectorAll('.autocomplete__item')];
-    itens.forEach((item, i) => item.classList.toggle('is-ativo', i === indiceAtivo));
-    itens[indiceAtivo]?.scrollIntoView({ block: 'nearest' });
-  }
-
-  inputHora.addEventListener('input', () => renderizarLista(inputHora.value));
-  inputHora.addEventListener('focus', () => renderizarLista(''));
-  listaHoras.addEventListener('disponibilidade', () => {
-    if (document.activeElement === inputHora) renderizarLista('');
-  });
-  inputHora.addEventListener('keydown', (e) => {
-    const itens = listaHoras.querySelectorAll('.autocomplete__item');
-    if (listaHoras.hidden || itens.length === 0) return;
-    if (e.key === 'ArrowDown') {
-      e.preventDefault();
-      indiceAtivo = Math.min(indiceAtivo + 1, itens.length - 1);
-      destacar();
-    } else if (e.key === 'ArrowUp') {
-      e.preventDefault();
-      indiceAtivo = Math.max(indiceAtivo - 1, 0);
-      destacar();
-    } else if (e.key === 'Enter' && indiceAtivo >= 0) {
-      e.preventDefault();
-      itens[indiceAtivo].click();
-    } else if (e.key === 'Escape') {
-      listaHoras.hidden = true;
-    }
-  });
-  listaHoras.addEventListener('mousedown', (e) => e.preventDefault());
-  inputHora.addEventListener('blur', () => {
-    listaHoras.hidden = true;
-  });
+function campoHorario(id, rotulo, valor) {
+  return `
+    <div class="campo agenda-horario">
+      <label for="${id}">${rotulo}</label>
+      <div class="agenda-horario__campo">
+        <input type="text" name="hora_inicio" id="${id}" placeholder="Ex: 14:00"
+          maxlength="5" pattern="([01][0-9]|2[0-3]):[0-5][0-9]" title="Use o formato HH:MM"
+          autocomplete="off" value="${escapeHtml(valor)}" aria-describedby="${id}-aviso" required />
+        <button type="button" class="btn" aria-expanded="false" aria-controls="${id}-lista">Ver agenda do dia</button>
+      </div>
+      <p id="${id}-aviso" class="horarios-disponiveis" role="status"></p>
+      <ul id="${id}-lista" class="agenda-horario__lista" aria-label="Horários da agenda do dia" hidden></ul>
+    </div>
+  `;
 }
 
-function configurarDisponibilidade(form, seletorHora, seletorLista, agendamento) {
-  const hora = form.querySelector(seletorHora);
-  const lista = form.querySelector(seletorLista);
-  const aviso = document.createElement('p');
-  aviso.className = 'horarios-disponiveis';
-  aviso.setAttribute('role', 'status');
-  hora.closest('.autocomplete').after(aviso);
+function configurarDisponibilidade(form, agendamento) {
+  const hora = form.elements.hora_inicio;
+  const campo = hora.closest('.agenda-horario');
+  const lista = campo.querySelector('ul');
+  const botao = campo.querySelector('[aria-expanded]');
+  const aviso = campo.querySelector('[role="status"]');
   let versao = 0;
-  let livres = [];
-  configurarSeletorHora(hora, lista, () => livres);
+  let horarios = [];
+  let mensagem = '';
 
-  function atualizar(mensagem) {
-    aviso.textContent = mensagem;
-    lista.dispatchEvent(new Event('disponibilidade'));
+  function renderizarLista() {
+    if (horarios.length === 0) {
+      lista.innerHTML = `<li class="agenda-horario__mensagem">${escapeHtml(mensagem)}</li>`;
+      return;
+    }
+
+    lista.innerHTML = horarios.map(({ inicio, reserva, disponivel }) => {
+      const horario = horarioDosMinutos(inicio);
+      const selecionado = horario === hora.value;
+      if (reserva) {
+        const periodo = horarioDosMinutos(reserva.inicio) + '–' + horarioDosMinutos(reserva.fim);
+        return `
+          <li class="agenda-horario__linha">
+            <time datetime="${horario}">${horario}</time>
+            <span><strong>Ocupado</strong> · ${escapeHtml(reserva.procedimento || 'Atendimento')}
+              <small>${periodo}</small>
+            </span>
+          </li>
+        `;
+      }
+      if (!disponivel) {
+        return `
+          <li class="agenda-horario__linha">
+            <time datetime="${horario}">${horario}</time>
+            <span>Sem encaixe para esta duração</span>
+          </li>
+        `;
+      }
+      return `
+        <li><button type="button" class="agenda-horario__linha agenda-horario__opcao" data-hora="${horario}"${selecionado ? ' aria-current="true"' : ''}>
+          <time datetime="${horario}">${horario}</time>
+          <span>${selecionado ? 'Selecionado' : 'Disponível'}</span>
+        </button></li>
+      `;
+    }).join('');
+  }
+
+  function alternarLista(abrir) {
+    if (abrir && lista.hidden) renderizarLista();
+    lista.hidden = !abrir;
+    botao.setAttribute('aria-expanded', String(abrir));
+  }
+
+  hora.addEventListener('click', () => alternarLista(true));
+  botao.addEventListener('click', () => alternarLista(lista.hidden));
+  campo.addEventListener('focusout', (e) => {
+    if (e.relatedTarget && !campo.contains(e.relatedTarget)) alternarLista(false);
+  });
+  form.addEventListener('pointerdown', (e) => {
+    if (!campo.contains(e.target)) alternarLista(false);
+  });
+  campo.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && !lista.hidden) {
+      e.stopPropagation();
+      hora.focus();
+      alternarLista(false);
+    } else if (e.key === 'ArrowDown' && e.target === hora) {
+      e.preventDefault();
+      alternarLista(true);
+      (lista.querySelector('[aria-current]') || lista.querySelector('button'))?.focus();
+    }
+  });
+  lista.addEventListener('click', (e) => {
+    const escolha = e.target.closest('[data-hora]');
+    if (!escolha) return;
+    hora.value = escolha.dataset.hora;
+    hora.focus();
+    alternarLista(false);
+  });
+
+  function atualizar(texto, linhas = []) {
+    horarios = linhas;
+    mensagem = texto;
+    aviso.textContent = texto;
+    if (!lista.hidden) renderizarLista();
   }
 
   async function consultar() {
@@ -1049,7 +1060,6 @@ function configurarDisponibilidade(form, seletorHora, seletorLista, agendamento)
     const data = form.elements.data.value;
     const profissional = Number(form.elements.profissional_id?.value ?? agendamento?.profissional_id);
     const duracao = Number(form.elements.duracao_min?.value ?? agendamento?.duracao_min);
-    livres = [];
     if (!data || !profissional || !Number.isInteger(duracao) || duracao < 10 || duracao > 510) {
       atualizar('Preencha a data, o profissional e a duração.');
       return;
@@ -1058,7 +1068,7 @@ function configurarDisponibilidade(form, seletorHora, seletorLista, agendamento)
       atualizar('A clínica atende de segunda a sexta.');
       return;
     }
-    atualizar('Consultando horários…');
+    atualizar('Consultando a agenda do dia…');
     try {
       const [consultas, bloqueios] = await Promise.all([
         api('GET', '/api/agendamentos?data=' + data),
@@ -1069,22 +1079,33 @@ function configurarDisponibilidade(form, seletorHora, seletorLista, agendamento)
         atualizar('Este profissional está indisponível neste dia.');
         return;
       }
-      const ocupadas = consultas.filter((ag) => ag.profissional_id === profissional && ag.id !== agendamento?.id && ag.status !== 'cancelado');
-      const minutos = (horario) => {
-        const [h, m] = horario.split(':').map(Number);
-        return h * 60 + m;
-      };
-      livres = HORARIOS_PADRAO.filter((horario) => {
-        const inicio = minutos(horario);
-        return inicio + duracao <= 17 * 60 + 30 && ocupadas.every((ag) => {
-          const reserva = minutos(ag.hora_inicio);
-          return inicio + duracao <= reserva || reserva + Number(ag.duracao_min) <= inicio;
+
+      const reservas = consultas
+        .filter((ag) => ag.profissional_id === profissional && ag.id !== agendamento?.id && ag.status !== 'cancelado')
+        .map((ag) => {
+          const inicio = minutosDoHorario(ag.hora_inicio);
+          return { inicio, fim: inicio + Number(ag.duracao_min), procedimento: ag.procedimento };
         });
-      });
-      if (livres.length && !agendamento && (!hora.value || hora.value === '09:00')) hora.value = livres[0];
-      atualizar(livres.length ? livres.length + ' horários livres · primeiro às ' + livres[0] : 'Nenhum horário livre para esta duração.');
+      const cabe = (inicio) => inicio >= INICIO_EXPEDIENTE && inicio + duracao <= FIM_EXPEDIENTE &&
+        reservas.every((reserva) => inicio + duracao <= reserva.inicio || reserva.fim <= inicio);
+      const primeiroLivre = HORARIOS_EXPEDIENTE.find(cabe);
+      if (primeiroLivre !== undefined && !agendamento && (!hora.value || hora.value === '09:00')) {
+        hora.value = horarioDosMinutos(primeiroLivre);
+      }
+
+      const inicios = new Set(HORARIOS_AGENDA_DIA);
+      for (const reserva of reservas) inicios.add(reserva.inicio);
+      if (primeiroLivre !== undefined) inicios.add(primeiroLivre);
+      const linhas = [...inicios].sort((a, b) => a - b).map((inicio) => ({
+        inicio,
+        reserva: reservas.find((reserva) => reserva.inicio <= inicio && inicio < reserva.fim),
+        disponivel: cabe(inicio),
+      }));
+      atualizar(primeiroLivre === undefined
+        ? 'Nenhum horário livre para esta duração.'
+        : 'Primeiro horário livre às ' + horarioDosMinutos(primeiroLivre) + '.', linhas);
     } catch {
-      if (pedido === versao && form.isConnected) atualizar('Não foi possível consultar horários. A agenda valida ao salvar.');
+      if (pedido === versao && form.isConnected) atualizar('Não foi possível consultar a agenda do dia.');
     }
   }
 
@@ -1093,8 +1114,6 @@ function configurarDisponibilidade(form, seletorHora, seletorLista, agendamento)
   });
   consultar();
 }
-
-
 
 function escapeHtml(str) {
   const div = document.createElement('div');
@@ -1214,54 +1233,6 @@ function abrirModalAgendamento(agendamento = null, horaSugerida = null, dataSuge
         <select name="profissional_id" required>${opcoesProfissionais}</select>
       </div>
     </div>
-    <div class="linha-campos">
-      <div class="campo">
-        <label>Data</label>
-        <div class="autocomplete" id="seletor-data-agendamento">
-          <input
-            type="text"
-            id="texto-data-agendamento"
-            value="${formatarDataCurta(agendamento?.data || dataSugerida || paraISO(new Date()))}"
-            readonly
-            required
-            ${dataBloqueada ? 'disabled' : ''}
-          />
-          <input type="hidden" name="data" id="input-data-agendamento" value="${agendamento?.data || dataSugerida || paraISO(new Date())}" />
-          <div class="date-picker" id="calendario-data-agendamento" hidden></div>
-        </div>
-        ${dataBloqueada ? '<small class="campo__dica">Definida pelo dia selecionado na agenda.</small>' : ''}
-      </div>
-      <div class="campo">
-        <label>Hora</label>
-        <div class="autocomplete" id="autocomplete-hora">
-          <input
-            type="text"
-            name="hora_inicio"
-            id="input-hora-agendamento"
-            placeholder="Ex: 14:00"
-            inputmode="numeric"
-            maxlength="5"
-            pattern="([01][0-9]|2[0-3]):[0-5][0-9]"
-            title="Use o formato HH:MM"
-            autocomplete="off"
-            value="${agendamento?.hora_inicio?.slice(0, 5) || horaSugerida || '09:00'}"
-            required
-          />
-          <div class="autocomplete__lista" id="lista-autocomplete-hora" hidden></div>
-        </div>
-      </div>
-    </div>
-    <div class="linha-campos">
-      <div class="campo">
-        <label>Duração (min)</label>
-        <input type="number" name="duracao_min" min="10" max="510" step="1" value="${agendamento?.duracao_min || 30}" required />
-      </div>
-      ${
-        editando
-          ? `<div class="campo"><label>Status</label><select name="status">${opcoesStatus}</select></div>`
-          : ''
-      }
-    </div>
     <div class="campo">
       <label for="procedimento-agendamento">Procedimento</label>
       <div class="seletor-procedimento" id="seletor-procedimento">
@@ -1293,9 +1264,39 @@ function abrirModalAgendamento(agendamento = null, horaSugerida = null, dataSuge
         </div>
       </div>
     </div>
-    <div class="campo">
-      <label>Valor (R$)</label>
-      <input type="number" name="valor" min="0" step="0.01" value="${agendamento?.valor ?? 0}" />
+    <div class="linha-campos">
+      <div class="campo">
+        <label>Data</label>
+        <div class="autocomplete" id="seletor-data-agendamento">
+          <input
+            type="text"
+            id="texto-data-agendamento"
+            value="${formatarDataCurta(agendamento?.data || dataSugerida || paraISO(new Date()))}"
+            readonly
+            required
+            ${dataBloqueada ? 'disabled' : ''}
+          />
+          <input type="hidden" name="data" id="input-data-agendamento" value="${agendamento?.data || dataSugerida || paraISO(new Date())}" />
+          <div class="date-picker" id="calendario-data-agendamento" hidden></div>
+        </div>
+        ${dataBloqueada ? '<small class="campo__dica">Definida pelo dia selecionado na agenda.</small>' : ''}
+      </div>
+      <div class="campo">
+        <label>Duração (min)</label>
+        <input type="number" name="duracao_min" min="10" max="510" step="1" value="${agendamento?.duracao_min || 30}" required />
+      </div>
+    </div>
+    ${campoHorario('input-hora-agendamento', 'Horário', agendamento?.hora_inicio?.slice(0, 5) || horaSugerida || '09:00')}
+    <div class="linha-campos">
+      ${
+        editando
+          ? `<div class="campo"><label>Status</label><select name="status">${opcoesStatus}</select></div>`
+          : ''
+      }
+      <div class="campo">
+        <label>Valor (R$)</label>
+        <input type="number" name="valor" min="0" step="0.01" value="${agendamento?.valor ?? 0}" />
+      </div>
     </div>
     <div class="campo">
       <label>Observações</label>
@@ -1417,7 +1418,7 @@ function abrirModalAgendamento(agendamento = null, horaSugerida = null, dataSuge
   listaAutocomplete.addEventListener('mousedown', (e) => e.preventDefault());
   inputBuscaPaciente.addEventListener('blur', fecharListaPacientes);
 
-  configurarDisponibilidade(form, '#input-hora-agendamento', '#lista-autocomplete-hora', agendamento);
+  configurarDisponibilidade(form, agendamento);
   if (!dataBloqueada) {
     configurarSeletorData(
       form.querySelector('#texto-data-agendamento'),
@@ -1752,7 +1753,7 @@ function abrirFormFicha(paciente, registro = null) {
 
 function abrirModalPaciente(paciente = null, aoSalvar = null) {
   const editando = !!paciente;
-  const cpf = (paciente?.cpf || '').replace(/^(\d{3})(\d{3})(\d{3})(\d{2})$/, '$1.$2.$3-$4');
+  const tipoAtendimento = paciente?.tipo_atendimento || '';
   const form = document.createElement('form');
   form.innerHTML = `
     <div class="campo">
@@ -1762,7 +1763,7 @@ function abrirModalPaciente(paciente = null, aoSalvar = null) {
     <div class="linha-campos">
       <div class="campo">
         <label>Telefone</label>
-        <input type="tel" name="telefone" value="${escapeHtml(paciente?.telefone || '')}" placeholder="(11) 99999-9999" />
+        <input type="tel" name="telefone" value="${escapeHtml(paciente?.telefone || '')}" placeholder="(11) 99999-9999" required />
       </div>
       <div class="campo">
         <label>Data de nascimento</label>
@@ -1775,22 +1776,23 @@ function abrirModalPaciente(paciente = null, aoSalvar = null) {
         <input type="email" name="email" value="${escapeHtml(paciente?.email || '')}" />
       </div>
       <div class="campo">
-        <label>CPF</label>
-        <input type="text" name="cpf" inputmode="numeric" maxlength="14"
-          placeholder="000.000.000-00" value="${escapeHtml(cpf)}" />
+        <label>CPF ou RG</label>
+        <input type="text" name="cpf" maxlength="40"
+          placeholder="Número do documento" value="${escapeHtml(paciente?.cpf || '')}" required />
       </div>
     </div>
     <div class="campo">
       <label>Endereço</label>
-      <textarea name="endereco" maxlength="500" autocomplete="street-address"
+      <textarea name="endereco" maxlength="500" autocomplete="street-address" required
         placeholder="Rua, número, complemento, bairro, cidade, UF e CEP">${escapeHtml(paciente?.endereco || '')}</textarea>
     </div>
     <div class="linha-campos">
       <div class="campo">
         <label>Tipo de atendimento</label>
-        <select name="tipo_atendimento" id="campo-tipo-atendimento">
-          <option value="particular" ${(paciente?.tipo_atendimento ?? 'particular') === 'particular' ? 'selected' : ''}>Particular</option>
-          <option value="convenio" ${paciente?.tipo_atendimento === 'convenio' ? 'selected' : ''}>Convênio</option>
+        <select name="tipo_atendimento" id="campo-tipo-atendimento" required>
+          <option value="" ${!tipoAtendimento ? 'selected' : ''} disabled>Selecione</option>
+          <option value="particular" ${tipoAtendimento === 'particular' ? 'selected' : ''}>Particular</option>
+          <option value="convenio" ${tipoAtendimento === 'convenio' ? 'selected' : ''}>Convênio</option>
         </select>
       </div>
       <div class="campo" id="campo-convenio-wrap" ${paciente?.tipo_atendimento === 'convenio' ? '' : 'hidden'}>

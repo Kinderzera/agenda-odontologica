@@ -1598,6 +1598,55 @@ textarea:focus-visible {
 .aviso-bloqueio__texto, .mensagem-erro { color: var(--vermelho); }
 .date-picker__dia--selecionado { color: #fff; }
 .horarios-disponiveis { margin: 3px 0 0; min-height: 21px; font-size: 12px; color: var(--texto-suave); }
+
+.agenda-horario__campo {
+  display: grid;
+  grid-template-columns: minmax(80px, 1fr) auto;
+  gap: 8px;
+}
+
+.agenda-horario__lista {
+  max-height: min(290px, 42vh);
+  margin: 4px 0 0;
+  overflow-y: auto;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--borda-forte);
+  border-radius: 11px;
+  background: var(--card);
+}
+
+.agenda-horario__lista > li + li { border-top: 1px solid var(--borda); }
+
+.agenda-horario__linha {
+  display: grid;
+  grid-template-columns: 54px minmax(0, 1fr);
+  align-items: center;
+  gap: 9px;
+  min-height: 44px;
+  padding: 8px 12px;
+  color: var(--texto-suave);
+  font-size: .875rem;
+  overflow-wrap: anywhere;
+}
+
+.agenda-horario__linha time { font-weight: 800; font-variant-numeric: tabular-nums; color: var(--texto); }
+.agenda-horario__linha strong { color: var(--texto); }
+.agenda-horario__linha small { display: block; margin-top: 2px; }
+
+.agenda-horario__opcao {
+  width: 100%;
+  border: 0;
+  background: transparent;
+  text-align: left;
+  color: var(--texto);
+  cursor: pointer;
+}
+
+.agenda-horario__opcao:hover,
+.agenda-horario__opcao:focus-visible,
+.agenda-horario__opcao[aria-current] { background: var(--azul-tinta); }
+.agenda-horario__mensagem { padding: 10px 12px; color: var(--texto-suave); font-size: .875rem; }
 .lista-topo { margin-bottom: 15px; }
 
 @media (min-width: 860px) {

@@ -100,17 +100,14 @@ export async function removerProfissional(req, res, params) {
 const COLUNAS_LISTA_PACIENTES =
   'id, nome, telefone, email, data_nascimento, observacoes, tipo_atendimento, convenio_nome, criado_em';
 
-function normalizarCpf(cpf) {
-  if (typeof cpf !== 'string') return undefined;
-  const valor = cpf.trim();
-  if (!valor) return null;
-  if (!/^(?:\d{11}|\d{3}\.\d{3}\.\d{3}-\d{2})$/.test(valor)) return undefined;
-  return valor.replace(/\D/g, '');
-}
-
-function normalizarEndereco(endereco) {
-  if (typeof endereco !== 'string' || endereco.length > 500) return undefined;
-  return endereco.trim() || null;
+function validarCadastroPaciente({ nome, telefone, cpf, endereco, tipo_atendimento }) {
+  if (typeof nome !== 'string' || !nome.trim()) return 'Informe o nome completo.';
+  if (typeof telefone !== 'string' || !telefone.trim()) return 'Informe o telefone.';
+  if (typeof cpf !== 'string' || !cpf.trim()) return 'Informe o CPF ou RG.';
+  if (cpf.length > 40) return 'O CPF ou RG pode ter até 40 caracteres.';
+  if (typeof endereco !== 'string' || !endereco.trim()) return 'Informe o endereço.';
+  if (endereco.length > 500) return 'O endereço pode ter até 500 caracteres.';
+  if (!['particular', 'convenio'].includes(tipo_atendimento)) return 'Selecione o tipo de atendimento.';
 }
 
 export async function listarPacientes(req, res, params, query) {
@@ -140,27 +137,24 @@ export async function criarPaciente(req, res) {
     endereco = '',
     data_nascimento = '',
     observacoes = '',
-    tipo_atendimento = 'particular',
+    tipo_atendimento,
     convenio_nome = '',
   } = req.json ?? {};
-  if (!nome || !nome.trim()) return erro(res, 400, 'Nome é obrigatório.');
-  const cpfNormalizado = normalizarCpf(cpf);
-  const enderecoNormalizado = normalizarEndereco(endereco);
-  if (cpfNormalizado === undefined) return erro(res, 400, 'Informe o CPF com 11 dígitos.');
-  if (enderecoNormalizado === undefined) return erro(res, 400, 'O endereço pode ter até 500 caracteres.');
+  const validacao = validarCadastroPaciente({ nome, telefone, cpf, endereco, tipo_atendimento });
+  if (validacao) return erro(res, 400, validacao);
   const linhas = await sql.query(
     `INSERT INTO pacientes (nome, telefone, email, data_nascimento, observacoes, tipo_atendimento, convenio_nome, cpf, endereco)
      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING *`,
     [
       nome.trim(),
-      telefone,
+      telefone.trim(),
       email,
       data_nascimento,
       observacoes,
       tipo_atendimento,
       tipo_atendimento === 'convenio' ? convenio_nome : '',
-      cpfNormalizado,
-      enderecoNormalizado,
+      cpf.trim(),
+      endereco.trim(),
     ]
   );
   res.status = 201;
@@ -172,25 +166,27 @@ export async function atualizarPaciente(req, res, params) {
   const existente = (await sql.query('SELECT * FROM pacientes WHERE id = $1', [id]))[0];
   if (!existente) return erro(res, 404, 'Paciente não encontrado.');
   const dados = req.json ?? {};
-  const tipoAtendimento = dados.tipo_atendimento ?? existente.tipo_atendimento;
-  const cpf = dados.cpf === undefined ? existente.cpf : normalizarCpf(dados.cpf);
-  const endereco = dados.endereco === undefined ? existente.endereco : normalizarEndereco(dados.endereco);
-  if (cpf === undefined) return erro(res, 400, 'Informe o CPF com 11 dígitos.');
-  if (endereco === undefined) return erro(res, 400, 'O endereço pode ter até 500 caracteres.');
+  const nome = dados.nome ?? existente.nome;
+  const telefone = dados.telefone ?? existente.telefone;
+  const tipo_atendimento = dados.tipo_atendimento ?? existente.tipo_atendimento;
+  const cpf = dados.cpf ?? existente.cpf;
+  const endereco = dados.endereco ?? existente.endereco;
+  const validacao = validarCadastroPaciente({ nome, telefone, cpf, endereco, tipo_atendimento });
+  if (validacao) return erro(res, 400, validacao);
   const linhas = await sql.query(
     `UPDATE pacientes SET nome = $1, telefone = $2, email = $3, data_nascimento = $4, observacoes = $5,
        tipo_atendimento = $6, convenio_nome = $7, cpf = $8, endereco = $9
      WHERE id = $10 RETURNING *`,
     [
-      dados.nome ?? existente.nome,
-      dados.telefone ?? existente.telefone,
+      nome.trim(),
+      telefone.trim(),
       dados.email ?? existente.email,
       dados.data_nascimento ?? existente.data_nascimento,
       dados.observacoes ?? existente.observacoes,
-      tipoAtendimento,
-      tipoAtendimento === 'convenio' ? dados.convenio_nome ?? existente.convenio_nome : '',
-      cpf,
-      endereco,
+      tipo_atendimento,
+      tipo_atendimento === 'convenio' ? dados.convenio_nome ?? existente.convenio_nome : '',
+      cpf.trim(),
+      endereco.trim(),
       id,
     ]
   );
