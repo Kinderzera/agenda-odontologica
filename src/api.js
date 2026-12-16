@@ -483,8 +483,8 @@ export async function criarUsuario(req, res) {
 
   const salt = gerarSalt();
   const linhas = await sql.query(
-    `INSERT INTO usuarios (usuario, nome, salt, senha_hash, admin, pode_ver_fechamento)
-     VALUES ($1, $2, $3, $4, $5, $6) RETURNING ${SELECT_USUARIO_SEGURO}`,
+    `INSERT INTO usuarios (usuario, nome, salt, senha_hash, admin, pode_ver_fechamento, precisa_trocar_senha)
+     VALUES ($1, $2, $3, $4, $5, $6, NOT $5) RETURNING ${SELECT_USUARIO_SEGURO}`,
     [usuario.trim(), nome.trim(), salt, hashSenha(senha, salt), !!admin, !!pode_ver_fechamento]
   );
   res.status = 201;
@@ -510,8 +510,8 @@ export async function atualizarUsuario(req, res, params) {
     if (duplicado[0]) return erro(res, 409, 'Já existe um usuário com esse login.');
   }
 
-  let salt = existente.salt;
-  let senhaHash = existente.senha_hash;
+  let salt = null;
+  let senhaHash = null;
   if (dados.senha) {
     if (dados.senha.length < 6) return erro(res, 400, 'A senha precisa ter pelo menos 6 caracteres.');
     salt = gerarSalt();
@@ -519,8 +519,16 @@ export async function atualizarUsuario(req, res, params) {
   }
 
   const linhas = await sql.query(
-    `UPDATE usuarios SET usuario = $1, nome = $2, admin = $3, pode_ver_fechamento = $4, salt = $5, senha_hash = $6
-     WHERE id = $7 RETURNING ${SELECT_USUARIO_SEGURO}`,
+    `WITH atualizado AS (
+       UPDATE usuarios SET usuario = $1, nome = $2, admin = $3, pode_ver_fechamento = $4,
+         salt = COALESCE($5, salt), senha_hash = COALESCE($6, senha_hash),
+         precisa_trocar_senha = NOT $3 AND (precisa_trocar_senha OR admin OR $6 IS NOT NULL)
+       WHERE id = $7 RETURNING ${SELECT_USUARIO_SEGURO}
+     ), sessoes_revogadas AS (
+       DELETE FROM sessoes USING atualizado
+       WHERE $6 IS NOT NULL AND sessoes.usuario_id = atualizado.id AND sessoes.token <> $8
+     )
+     SELECT * FROM atualizado`,
     [
       dados.usuario ? dados.usuario.trim() : existente.usuario,
       dados.nome !== undefined ? dados.nome.trim() : existente.nome,
@@ -529,6 +537,7 @@ export async function atualizarUsuario(req, res, params) {
       salt,
       senhaHash,
       id,
+      req.token,
     ]
   );
   res.body = linhas[0];

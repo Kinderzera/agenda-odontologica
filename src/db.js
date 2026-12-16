@@ -209,6 +209,7 @@ await sql.query(`
 `);
 
 await sql.query('ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS pode_ver_fechamento BOOLEAN NOT NULL DEFAULT false');
+await sql.query('ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS precisa_trocar_senha BOOLEAN NOT NULL DEFAULT true');
 
 await sql.query(`
   CREATE TABLE IF NOT EXISTS sessoes (
@@ -218,6 +219,8 @@ await sql.query(`
     criado_em TIMESTAMPTZ NOT NULL DEFAULT now()
   )
 `);
+
+await sql.query('ALTER TABLE sessoes ADD COLUMN IF NOT EXISTS somente_troca_senha BOOLEAN NOT NULL DEFAULT false');
 
 // ---------- Seed inicial (banco novo) ----------
 

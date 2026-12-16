@@ -1554,6 +1554,8 @@ textarea:focus-visible {
 .btn-entrar:hover, .btn--primary:hover { background: #104635; box-shadow: none; filter: none; }
 .btn-entrar { display: flex; justify-content: space-between; align-items: center; padding-inline: 17px; letter-spacing: 0; font-size: 14px; }
 .btn-entrar:disabled { opacity: .65; cursor: wait; }
+.login__form #dica-troca-senha { display: block; margin-top: 5px; color: var(--texto-suave); }
+#btn-sair-troca-senha { width: 100%; min-height: 44px; margin-top: 8px; }
 .login__rodape { margin-top: 24px; }
 
 .sidebar { background: #fff; }

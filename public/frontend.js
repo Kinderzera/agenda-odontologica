@@ -13,6 +13,7 @@ async function api(metodo, caminho, corpo) {
   if (resp.status === 204) return null;
   const dados = await resp.json().catch(() => null);
   if (!resp.ok) {
+    if (dados?.codigo === 'TROCA_SENHA_OBRIGATORIA') mostrarTrocaSenha();
     const erro = new Error(dados?.erro || 'Erro inesperado.');
     erro.status = resp.status;
     throw erro;
@@ -62,6 +63,7 @@ function formatarDataCurta(iso) {
 const telaLogin = document.getElementById('tela-login');
 const appShell = document.getElementById('app-shell');
 const formLogin = document.getElementById('form-login');
+const formTrocaSenha = document.getElementById('form-troca-senha');
 const nomeUsuarioEl = document.getElementById('nome-usuario');
 const avatarUsuarioEl = document.getElementById('avatar-usuario');
 
@@ -84,13 +86,38 @@ function mostrarLogin() {
   fecharModal();
   app.replaceChildren();
   appShell.hidden = true;
+  formTrocaSenha.reset();
+  formTrocaSenha.hidden = true;
+  formLogin.hidden = false;
   telaLogin.hidden = false;
 }
 
+function mostrarTrocaSenha() {
+  if (!formTrocaSenha.hidden) return;
+  fecharModal();
+  app.replaceChildren();
+  estado.pacientes = [];
+  estado.profissionais = [];
+  appShell.hidden = true;
+  telaLogin.hidden = false;
+  formLogin.hidden = true;
+  formTrocaSenha.reset();
+  formTrocaSenha.elements.usuario.value = estado.usuario?.usuario || '';
+  formTrocaSenha.hidden = false;
+  formTrocaSenha.elements.senha_atual.focus();
+}
+
 async function mostrarApp(usuario) {
+  estado.usuario = usuario;
+  if (usuario.precisa_trocar_senha) {
+    mostrarTrocaSenha();
+    return;
+  }
+  formTrocaSenha.reset();
+  formTrocaSenha.hidden = true;
+  formLogin.hidden = false;
   telaLogin.hidden = true;
   appShell.hidden = false;
-  estado.usuario = usuario;
   nomeUsuarioEl.textContent = usuario.nome;
   avatarUsuarioEl.src = avatarDoUsuario(usuario.nome);
   document.getElementById('tab-fechamento').hidden = !usuario.admin && !usuario.pode_ver_fechamento;
@@ -119,6 +146,33 @@ formLogin.addEventListener('submit', async (e) => {
   }
 });
 
+formTrocaSenha.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  formTrocaSenha.querySelector('.mensagem-erro')?.remove();
+  const botao = formTrocaSenha.querySelector('[type=submit]');
+  if (botao.disabled) return;
+  const campos = formTrocaSenha.elements;
+  if (campos.nova_senha.value !== campos.confirmar_senha.value) {
+    formTrocaSenha.querySelector('.login__intro').after(elMensagemErro('As duas novas senhas precisam ser iguais.'));
+    campos.confirmar_senha.focus();
+    return;
+  }
+
+  botao.disabled = true;
+  try {
+    const usuario = await api('POST', '/api/trocar-senha', {
+      senha_atual: campos.senha_atual.value,
+      nova_senha: campos.nova_senha.value,
+    });
+    await mostrarApp(usuario);
+  } catch (err) {
+    const form = formTrocaSenha.hidden ? formLogin : formTrocaSenha;
+    form.querySelector('.login__intro').after(elMensagemErro(err.message));
+  } finally {
+    botao.disabled = false;
+  }
+});
+
 const ICONE_OLHO_ABERTO = `
   <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8Z" />
   <circle cx="12" cy="12" r="3" />
@@ -137,10 +191,13 @@ btnMostrarSenha.addEventListener('click', () => {
   btnMostrarSenha.querySelector('svg').innerHTML = visivel ? ICONE_OLHO_FECHADO : ICONE_OLHO_ABERTO;
 });
 
-document.getElementById('btn-sair').addEventListener('click', async () => {
+async function sair() {
   await api('POST', '/api/logout');
   mostrarLogin();
-});
+}
+
+document.getElementById('btn-sair').addEventListener('click', sair);
+document.getElementById('btn-sair-troca-senha').addEventListener('click', sair);
 
 // ---------- Bootstrap ----------
 

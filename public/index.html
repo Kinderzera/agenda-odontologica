@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=10" />
+  <link rel="stylesheet" href="style.css?v=13" />
 </head>
 <body>
   <section id="tela-login" class="login">
@@ -50,6 +50,30 @@
         <button type="submit" class="btn-entrar">Entrar <span aria-hidden="true">→</span></button>
         <p class="login__rodape">Uso interno do consultório</p>
         <p class="login__credito">Desenvolvido por Guilherme Kinder</p>
+      </form>
+      <form id="form-troca-senha" class="login__form" aria-labelledby="titulo-troca-senha" hidden>
+        <div class="login__intro">
+          <h1 id="titulo-troca-senha">Defina sua nova senha</h1>
+          <p>Troque a senha inicial para acessar a agenda.</p>
+        </div>
+        <input type="text" name="usuario" autocomplete="username" hidden />
+        <div class="campo">
+          <label for="troca-senha-atual">Senha atual</label>
+          <input type="password" id="troca-senha-atual" name="senha_atual" autocomplete="current-password" required />
+        </div>
+        <div class="campo">
+          <label for="troca-nova-senha">Nova senha</label>
+          <input type="password" id="troca-nova-senha" name="nova_senha" autocomplete="new-password"
+                 aria-describedby="dica-troca-senha" minlength="15" maxlength="256" required />
+          <small id="dica-troca-senha">Use pelo menos 15 caracteres.</small>
+        </div>
+        <div class="campo">
+          <label for="confirmar-nova-senha">Confirme a nova senha</label>
+          <input type="password" id="confirmar-nova-senha" name="confirmar_senha" autocomplete="new-password"
+                 minlength="15" maxlength="256" required />
+        </div>
+        <button type="submit" class="btn-entrar">Salvar senha e entrar <span aria-hidden="true">→</span></button>
+        <button type="button" class="btn" id="btn-sair-troca-senha">Sair</button>
       </form>
     </div>
   </section>
@@ -101,6 +125,6 @@
 
   <div id="modal-root"></div>
 
-  <script src="frontend.js?v=12" type="module"></script>
+  <script src="frontend.js?v=13" type="module"></script>
 </body>
 </html>

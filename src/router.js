@@ -4,11 +4,12 @@ import * as ficha from './ficha.js';
 
 const LIMITE_CORPO_FICHA = 4 * 1024 * 1024 + 64 * 1024;
 
-const rotasPublicas = [{ metodo: 'POST', padrao: /^\/api\/login$/, fn: auth.login }];
+const rotasPublicas = [{ metodo: 'POST', padrao: /^\/api\/login$/, fn: auth.login, sessao: true }];
 
 const rotas = [
-  { metodo: 'POST', padrao: /^\/api\/logout$/, fn: auth.logout },
-  { metodo: 'GET', padrao: /^\/api\/me$/, fn: auth.me },
+  { metodo: 'POST', padrao: /^\/api\/logout$/, fn: auth.logout, sessao: true },
+  { metodo: 'GET', padrao: /^\/api\/me$/, fn: auth.me, sessao: true },
+  { metodo: 'POST', padrao: /^\/api\/trocar-senha$/, fn: auth.trocarSenha, sessao: true },
 
   { metodo: 'GET', padrao: /^\/api\/profissionais$/, fn: api.listarProfissionais },
   { metodo: 'POST', padrao: /^\/api\/profissionais$/, fn: api.criarProfissional },
@@ -97,7 +98,7 @@ export async function tratarRequisicao(req, res) {
   const reqCtx = {};
   const resCtx = { status: 200, body: null, cookies: undefined };
   const headers = { 'Content-Type': 'application/json; charset=utf-8' };
-  if (rota.ficha) headers['Cache-Control'] = 'private, no-store';
+  if (rota.ficha || rota.sessao) headers['Cache-Control'] = 'private, no-store';
 
   if (!rotaPublica) {
     const token = auth.obterCookie(req, auth.NOME_COOKIE);
@@ -105,6 +106,10 @@ export async function tratarRequisicao(req, res) {
     if (!usuario) {
       res.writeHead(401, headers);
       return res.end(JSON.stringify({ erro: 'Não autenticado.' }));
+    }
+    if (usuario.precisa_trocar_senha && !rota.sessao) {
+      res.writeHead(403, { ...headers, 'Cache-Control': 'private, no-store' });
+      return res.end(JSON.stringify({ erro: 'Troque a senha para acessar a agenda.', codigo: 'TROCA_SENHA_OBRIGATORIA' }));
     }
     if (rota.admin && !usuario.admin) {
       res.writeHead(403, { 'Content-Type': 'application/json; charset=utf-8' });
