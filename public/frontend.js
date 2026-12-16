@@ -1218,6 +1218,40 @@ const STATUS_LABEL = {
   faltou: 'Faltou',
 };
 
+const PROCEDIMENTOS_PADRAO = [
+  'Restauração',
+  'Canal',
+  'Raspagem',
+  'Profilaxia com flúor',
+  'Extração',
+  'Prótese total',
+  'Prótese parcial removível acrílica',
+  'Prótese parcial removível com grampo',
+  'Prótese parcial removível flexível',
+  'Coroa cerâmica',
+  'Coroa Artglass',
+  'Restauração com pino',
+];
+
+function campoProcedimento(id, rotulo, { valor = '', obrigatorio = false } = {}) {
+  return `
+    <div class="campo">
+      <label for="${id}">${rotulo}</label>
+      <div class="seletor-procedimento">
+        <div class="seletor-procedimento__campo">
+          <input type="text" id="${id}" name="procedimento" autocomplete="off"
+                 value="${escapeHtml(valor)}" placeholder="Digite para buscar" ${obrigatorio ? 'maxlength="200" required' : ''} />
+          <button type="button" class="btn" aria-expanded="false" aria-controls="${id}-lista">Ver opções</button>
+        </div>
+        <div class="seletor-procedimento__lista" id="${id}-lista" role="group" aria-label="Procedimentos padrão" hidden>
+          ${PROCEDIMENTOS_PADRAO.map((nome) => `<button type="button">${escapeHtml(nome)}</button>`).join('')}
+          <p class="seletor-procedimento__vazio" role="status" hidden>Nenhuma opção encontrada. Você pode manter o texto digitado.</p>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
 function configurarSeletorProcedimento(seletor) {
   const campo = seletor.querySelector('input');
   const alternar = seletor.querySelector('[aria-expanded]');
@@ -1328,37 +1362,7 @@ function abrirModalAgendamento(agendamento = null, horaSugerida = null, dataSuge
         <select name="profissional_id" required>${opcoesProfissionais}</select>
       </div>
     </div>
-    <div class="campo">
-      <label for="procedimento-agendamento">Procedimento</label>
-      <div class="seletor-procedimento" id="seletor-procedimento">
-        <div class="seletor-procedimento__campo">
-          <input
-            type="text"
-            id="procedimento-agendamento"
-            name="procedimento"
-            autocomplete="off"
-            value="${escapeHtml(agendamento?.procedimento || '')}"
-            placeholder="Digite para buscar"
-          />
-          <button type="button" class="btn" aria-expanded="false" aria-controls="procedimentos-padrao">Ver opções</button>
-        </div>
-        <div class="seletor-procedimento__lista" id="procedimentos-padrao" role="group" aria-label="Procedimentos padrão" hidden>
-          <button type="button">Restauração</button>
-          <button type="button">Canal</button>
-          <button type="button">Raspagem</button>
-          <button type="button">Profilaxia com flúor</button>
-          <button type="button">Extração</button>
-          <button type="button">Prótese total</button>
-          <button type="button">Prótese parcial removível acrílica</button>
-          <button type="button">Prótese parcial removível com grampo</button>
-          <button type="button">Prótese parcial removível flexível</button>
-          <button type="button">Coroa cerâmica</button>
-          <button type="button">Coroa Artglass</button>
-          <button type="button">Restauração com pino</button>
-          <p class="seletor-procedimento__vazio" role="status" hidden>Nenhuma opção encontrada. Você pode manter o texto digitado.</p>
-        </div>
-      </div>
-    </div>
+    ${campoProcedimento('procedimento-agendamento', 'Procedimento', { valor: agendamento?.procedimento || '' })}
     <div class="linha-campos">
       <div class="campo">
         <label>Data</label>
@@ -1408,7 +1412,7 @@ function abrirModalAgendamento(agendamento = null, horaSugerida = null, dataSuge
 
   form.querySelector('#btn-cancelar-modal').onclick = fecharModal;
 
-  configurarSeletorProcedimento(form.querySelector('#seletor-procedimento'));
+  configurarSeletorProcedimento(form.querySelector('.seletor-procedimento'));
 
   const inputBuscaPaciente = form.querySelector('#busca-paciente-agendamento');
   const inputPacienteId = form.querySelector('#input-paciente-id');
@@ -1796,10 +1800,7 @@ function abrirFormFicha(paciente, registro = null) {
   form.className = 'ficha-formulario';
   form.innerHTML = `
     ${registro ? '' : `
-      <div class="campo">
-        <label>Procedimento realizado</label>
-        <input type="text" name="procedimento" maxlength="200" required />
-      </div>
+      ${campoProcedimento('procedimento-ficha', 'Procedimento realizado', { obrigatorio: true })}
       <div class="linha-campos">
         <div class="campo">
           <label>Data do procedimento</label>
@@ -1807,7 +1808,12 @@ function abrirFormFicha(paciente, registro = null) {
         </div>
         <div class="campo">
           <label>Profissional (opcional)</label>
-          <input type="text" name="profissional" maxlength="200" />
+          <select name="profissional">
+            <option value="">Selecione um profissional</option>
+            ${estado.profissionais.map(({ nome }) => `
+              <option value="${escapeHtml(nome)}">${escapeHtml(nome)}</option>
+            `).join('')}
+          </select>
         </div>
       </div>
       <div class="campo">
@@ -1834,6 +1840,7 @@ function abrirFormFicha(paciente, registro = null) {
     classe: 'modal--formulario',
     subtitulo: escapeHtml(registro ? `${paciente.nome} · ${registro.procedimento}` : paciente.nome),
   });
+  if (!registro) configurarSeletorProcedimento(form.querySelector('.seletor-procedimento'));
   form.querySelector('[data-voltar]').onclick = () => abrirFichaPaciente(paciente);
 
   form.onsubmit = async (e) => {
