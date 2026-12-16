@@ -871,6 +871,8 @@ function horarioDosMinutos(minutos) {
 
 const INICIO_EXPEDIENTE = minutosDoHorario('09:00');
 const FIM_EXPEDIENTE = minutosDoHorario('17:30');
+const DURACOES_AGENDAMENTO = Array.from({ length: (FIM_EXPEDIENTE - INICIO_EXPEDIENTE) / 30 },
+  (_, i) => (i + 1) * 30);
 const HORARIOS_EXPEDIENTE = Array.from({ length: (FIM_EXPEDIENTE - INICIO_EXPEDIENTE) / 15 },
   (_, i) => INICIO_EXPEDIENTE + i * 15);
 const HORARIOS_AGENDA_DIA = HORARIOS_EXPEDIENTE.filter((minutos) => minutos % 30 === 0);
@@ -1205,6 +1207,14 @@ function configurarSeletorProcedimento(seletor) {
 function abrirModalAgendamento(agendamento = null, horaSugerida = null, dataSugerida = null, dataBloqueada = false) {
   const editando = !!agendamento;
   const form = document.createElement('form');
+  const duracaoAtual = Number(agendamento?.duracao_min) || 30;
+  const duracaoAnterior = DURACOES_AGENDAMENTO.includes(duracaoAtual)
+    ? ''
+    : `<option value="${duracaoAtual}" selected>${duracaoAtual} min (atual)</option>`;
+  const opcoesDuracao = DURACOES_AGENDAMENTO.map((minutos) => {
+    const rotulo = minutos < 60 ? minutos + ' min' : horarioDosMinutos(minutos).replace(/^0/, '');
+    return `<option value="${minutos}" ${minutos === duracaoAtual ? 'selected' : ''}>${rotulo}</option>`;
+  }).join('');
 
   const opcoesProfissionais = estado.profissionais
     .map(
@@ -1296,8 +1306,8 @@ function abrirModalAgendamento(agendamento = null, horaSugerida = null, dataSuge
         ${dataBloqueada ? '<small class="campo__dica">Definida pelo dia selecionado na agenda.</small>' : ''}
       </div>
       <div class="campo">
-        <label>Duração (min)</label>
-        <input type="number" name="duracao_min" min="10" max="510" step="1" value="${agendamento?.duracao_min || 30}" required />
+        <label>Duração</label>
+        <select name="duracao_min" required>${duracaoAnterior}${opcoesDuracao}</select>
       </div>
     </div>
     ${campoHorario('input-hora-agendamento', 'Horário', agendamento?.hora_inicio?.slice(0, 5) || horaSugerida || '09:00')}
